@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// Uses a FIFO to exercise the non-regular-file rejection; syscall.Mkfifo
-// only exists on Unix, so this test is built there only.
+// This test drives the non-regular-file rejection with a FIFO, and
+// syscall.Mkfifo exists on Unix alone.
 func TestExpandPathsRejectsNonRegularDirectArg(t *testing.T) {
 	dir := t.TempDir()
 	fifo := filepath.Join(dir, "pipe")

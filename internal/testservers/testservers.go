@@ -1,8 +1,8 @@
 // Package testservers starts the real FTP/FTPS/SFTP servers this repo's
-// integration tests (internal/transport and the root package) run
-// against, on top of internal/testdocker's generic container lifecycle
-// helpers. It has no build tag itself since it carries no test-only
-// imports, but nothing outside integration tests references it.
+// integration tests (internal/transport and the root package) run against,
+// on top of internal/testdocker's container lifecycle helpers. It carries
+// no build tag of its own, having no test-only imports, and nothing
+// outside those tests references it.
 package testservers
 
 import (
@@ -20,19 +20,19 @@ import (
 type PureFTPDOptions struct {
 	ContainerName string
 	ControlPort   int
-	// DataPortRange is "first-last": published to the host and also set
-	// as the container's own passive port range, so its PASV replies
-	// point somewhere actually reachable (needed since two containers -
-	// one per test suite - may run at once, each needing its own range).
+	// DataPortRange is "first-last", published to the host and set as the
+	// container's own passive port range, so its PASV replies point
+	// somewhere reachable. Each test suite runs its own container, so each
+	// needs its own range.
 	DataPortRange      string
 	CertPath           string
 	Username, Password string
 }
 
 // StartPureFTPD starts a pure-ftpd container per opts and waits for its
-// control port to accept connections. Exits the process on failure -
-// meant to be called from TestMain, where a deferred cleanup would never
-// run anyway since m.Run()'s caller exits via os.Exit.
+// control port to accept connections. It exits the process on failure,
+// which suits its caller: TestMain, where m.Run()'s os.Exit would skip a
+// deferred cleanup anyway.
 func StartPureFTPD(opts PureFTPDOptions) func() {
 	testdocker.Run(opts.ContainerName,
 		"-p", fmt.Sprintf("%d:21", opts.ControlPort),
@@ -42,9 +42,9 @@ func StartPureFTPD(opts PureFTPDOptions) func() {
 		"-e", "FTP_USER_NAME="+opts.Username,
 		"-e", "FTP_USER_PASS="+opts.Password,
 		"-e", "FTP_USER_HOME=/home/ftpusers/"+opts.Username,
-		// FTP_PASSIVE_PORTS, not ADDED_FLAGS: the image's run.sh appends
-		// its own default "-p 30000:30009" after ADDED_FLAGS, so a
-		// --passiveportrange placed there gets silently overridden.
+		// Set the range through FTP_PASSIVE_PORTS: the image's run.sh
+		// appends its own default "-p 30000:30009" after ADDED_FLAGS, which
+		// overrides any --passiveportrange placed there.
 		"-e", "FTP_PASSIVE_PORTS="+strings.Replace(opts.DataPortRange, "-", ":", 1),
 		"-e", "ADDED_FLAGS=--tls=1",
 		"stilliard/pure-ftpd:hardened",
@@ -60,19 +60,19 @@ type AtmozSFTPOptions struct {
 	Port               int
 	Username, Password string
 	// ChrootSubdir is the one writable subdirectory atmoz/sftp creates
-	// under the user's chroot - the chroot root itself must stay
-	// unwritable per OpenSSH's ChrootDirectory rules.
+	// under the user's chroot. OpenSSH's ChrootDirectory rules keep the
+	// chroot root itself unwritable.
 	ChrootSubdir string
 	// KnownHostsHome is $HOME for the process that will dial in. The
-	// container's SSH host key is regenerated every run, so this
-	// populates .ssh/known_hosts there before any test connects -
-	// DialSFTP refuses to connect to an unrecognized host otherwise.
+	// container regenerates its SSH host key every run, so StartAtmozSFTP
+	// writes .ssh/known_hosts there before any test connects; DialSFTP
+	// refuses an unrecognized host.
 	KnownHostsHome string
 }
 
 // StartAtmozSFTP starts an atmoz/sftp container per opts, waits for its
-// port to accept connections, and populates KnownHostsHome's known_hosts
-// with the container's host key. Exits the process on failure.
+// port to accept connections, and writes the container's host key into
+// KnownHostsHome's known_hosts. It exits the process on failure.
 func StartAtmozSFTP(opts AtmozSFTPOptions) func() {
 	testdocker.Run(opts.ContainerName,
 		"-p", fmt.Sprintf("%d:22", opts.Port),

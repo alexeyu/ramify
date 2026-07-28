@@ -14,8 +14,9 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// failWriteCloser records what was written and fails on Write or Close as
-// configured, standing in for an sftp.File whose server rejects the upload.
+// failWriteCloser records what a caller wrote and fails on Write or Close
+// as configured, standing in for an sftp.File whose server rejects the
+// upload.
 type failWriteCloser struct {
 	buf      strings.Builder
 	writeErr error
@@ -154,8 +155,8 @@ func TestSFTPAuthMethodsPrecedence(t *testing.T) {
 	})
 }
 
-// setHome points os.UserHomeDir at dir on the current platform: it reads
-// HOME on unix but USERPROFILE on Windows, so set both.
+// setHome points os.UserHomeDir at dir. It reads HOME on unix and
+// USERPROFILE on Windows, so this sets both.
 func setHome(t *testing.T, dir string) {
 	t.Helper()
 	t.Setenv("HOME", dir)

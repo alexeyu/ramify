@@ -8,9 +8,9 @@ import (
 	"time"
 )
 
-// recordingConn is a net.Conn stand-in that records the deadlines set on it
-// and serves canned Read/Write results, so guardedConn's behavior can be
-// checked without a real network connection.
+// recordingConn is a net.Conn stand-in that records the deadlines set on
+// it and serves canned Read/Write results, putting guardedConn under test
+// without a real network connection.
 type recordingConn struct {
 	net.Conn
 	readDeadlines  []time.Time

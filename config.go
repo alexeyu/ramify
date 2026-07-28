@@ -31,9 +31,9 @@ type rawEndpoint struct {
 	rawPolicy `yaml:",inline"`
 }
 
-// rawPolicy is the yaml-level view of attempts/timeout fields shared by
-// the config's top level (global defaults) and each endpoint (overrides).
-// Pointers distinguish "unset" from an explicit zero.
+// rawPolicy is the yaml-level view of the attempts/timeout fields, shared
+// by the config's top level (global defaults) and each endpoint
+// (overrides). Pointers separate "unset" from an explicit zero.
 type rawPolicy struct {
 	Attempts                      *int    `yaml:"attempts"`
 	RetryDelay                    *string `yaml:"retry_delay"`
@@ -44,9 +44,9 @@ type rawPolicy struct {
 
 var envVarPattern = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 
-// LoadConfig reads and validates a YAML endpoint config, resolving
-// ${ENV_VAR} interpolation and global-default/per-endpoint-override
-// merging. It collects every error instead of stopping at the first.
+// LoadConfig reads and validates a YAML endpoint config, expanding
+// ${ENV_VAR} references and merging global defaults with per-endpoint
+// overrides. It collects every error before returning.
 func LoadConfig(path string) ([]Endpoint, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -77,8 +77,8 @@ func LoadConfig(path string) ([]Endpoint, error) {
 	return endpoints, nil
 }
 
-// retryPolicy is rawPolicy resolved to concrete values, layered
-// built-ins -> config globals -> per-endpoint overrides.
+// retryPolicy is rawPolicy resolved to concrete values, layering
+// built-ins, then config globals, then per-endpoint overrides.
 type retryPolicy struct {
 	attempts                      int
 	retryDelay                    time.Duration
@@ -97,9 +97,9 @@ func defaultPolicy() retryPolicy {
 	}
 }
 
-// resolvePolicy overlays raw's set fields on base, validating each.
-// errPrefix (`endpoint "x": ` for endpoints, "" at the top level) is
-// prepended to every error.
+// resolvePolicy overlays raw's set fields on base, validating each. Every
+// error gets errPrefix in front: `endpoint "x": ` for endpoints, "" at
+// the top level.
 func resolvePolicy(raw rawPolicy, base retryPolicy, errPrefix string) (retryPolicy, []error) {
 	var errs []error
 	p := base
@@ -134,9 +134,9 @@ func resolvePolicy(raw rawPolicy, base retryPolicy, errPrefix string) (retryPoli
 	return p, errs
 }
 
-// buildEndpoint resolves and validates a single raw endpoint against the
-// config's global defaults, recording a duplicate-name check against
-// seenNames as a side effect.
+// buildEndpoint resolves and validates one raw endpoint against the
+// config's global defaults, and records its name in seenNames to catch
+// duplicates.
 func buildEndpoint(
 	re rawEndpoint, index int, g retryPolicy, seenNames map[string]bool,
 ) (Endpoint, []error) {
@@ -204,7 +204,7 @@ func endpointLabel(index int, name string) string {
 }
 
 // resolvedFields holds an endpoint's string fields after ${ENV_VAR}
-// interpolation.
+// expansion.
 type resolvedFields struct {
 	name         string
 	host         string
@@ -322,8 +322,8 @@ func parsePositiveDuration(raw *string, def time.Duration) (time.Duration, error
 }
 
 // interpolateEnv replaces every ${VAR} in s with its env value. An unset
-// variable is an error, so a typo is caught here rather than surfacing
-// as a confusing auth failure at upload time.
+// variable is an error, so a typo surfaces here instead of as a
+// confusing auth failure at upload time.
 func interpolateEnv(s string) (string, error) {
 	var missing []string
 	result := envVarPattern.ReplaceAllStringFunc(s, func(match string) string {
@@ -342,7 +342,7 @@ func interpolateEnv(s string) (string, error) {
 }
 
 // expandHome expands a leading "~" or "~/" in p to the current user's
-// home directory, matching shells' handling of key file paths.
+// home directory, the way a shell would for a key file path.
 func expandHome(p string) (string, error) {
 	if p != "~" && !strings.HasPrefix(p, "~/") {
 		return p, nil

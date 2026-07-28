@@ -11,20 +11,19 @@ import (
 	"time"
 )
 
-// uploader is the per-protocol transport implementation an endpoint
-// worker drives: connected once per Endpoint and reused across the batch
-// until a failure disconnects it and the next attempt reconnects fresh.
+// uploader is the per-protocol transport an endpoint worker drives. The
+// worker connects once per Endpoint and reuses it across the batch, until
+// a failure disconnects it and the next attempt reconnects fresh.
 type uploader interface {
 	Connect(ctx context.Context, ep Endpoint) error
 	Disconnect(ctx context.Context) error
-	// Delete must treat "remote file doesn't exist" as success, not an
-	// error - it's called unconditionally before every upload under
-	// OverwriteDeleteFirst.
+	// Delete must treat a missing remote file as success. Under
+	// OverwriteDeleteFirst the worker calls it before every upload.
 	Delete(ctx context.Context, remoteName string) error
 	Upload(ctx context.Context, localPath, remoteName string, progress func(sent, total int64)) error
 	// Verify compares the just-uploaded local file against its remote
-	// copy. method describes what was actually performed (e.g. "size",
-	// "size+hash") so callers can surface the weaker guarantee.
+	// copy. method names the check that ran (e.g. "size", "size+hash") so
+	// callers can surface the weaker guarantee.
 	Verify(ctx context.Context, localPath, remoteName string) (method string, err error)
 }
 
@@ -63,7 +62,7 @@ func runEndpoint(
 
 // endpointWorker uploads a batch of files to one endpoint over a single
 // reused connection, reconnecting and retrying per Attempts/RetryDelay.
-// It owns the connection's lifecycle so the retry loop doesn't have to.
+// It owns the connection's lifecycle, freeing the retry loop of it.
 type endpointWorker struct {
 	ctx    context.Context
 	ep     Endpoint
@@ -73,12 +72,12 @@ type endpointWorker struct {
 
 	connected bool
 	// consecutiveConnectFailures counts connect failures since the last
-	// success, persisting across files (unlike the per-file attempt loop)
-	// so a dead server doesn't get a fresh Attempts budget per file.
+	// success. It persists across files, so a dead server never earns a
+	// fresh Attempts budget with each new file.
 	consecutiveConnectFailures int
-	// permanentErr, once set, means a transfer hit an unrecoverable error
-	// (isPermanentErr) - the rest of the batch is abandoned without
-	// retrying, since the same error would just recur on every file.
+	// permanentErr, once set, marks a transfer error isPermanentErr
+	// classified as unrecoverable. The worker then drops the rest of the
+	// batch, since the same error would recur on every file.
 	permanentErr error
 }
 
@@ -117,15 +116,15 @@ func (w *endpointWorker) run(files []string) {
 }
 
 // circuitOpen reports whether consecutiveConnectFailures has reached
-// MaxConsecutiveConnectFailures, meaning the endpoint should be treated
-// as unreachable for the rest of the batch.
+// MaxConsecutiveConnectFailures, making the endpoint unreachable for the
+// rest of the batch.
 func (w *endpointWorker) circuitOpen() bool {
 	return w.consecutiveConnectFailures >= w.ep.MaxConsecutiveConnectFailures
 }
 
 // skipRemaining marks every file in files as failed without connecting,
-// reporting them in one EndpointUnreachableEvent rather than a
-// FileErrorEvent per file. Returns len(files) for the caller's tally.
+// reporting them in one EndpointUnreachableEvent. Returns len(files) for
+// the caller's tally.
 func (w *endpointWorker) skipRemaining(files []string) int {
 	w.events <- EndpointUnreachableEvent{
 		Endpoint:            w.ep.Name,
@@ -136,8 +135,8 @@ func (w *endpointWorker) skipRemaining(files []string) int {
 }
 
 // skipGivenUp marks every file in files as failed without attempting
-// them, after permanentErr made further attempts on this endpoint
-// pointless. Returns len(files) for the caller's tally.
+// them, once permanentErr has ruled out further work on this endpoint.
+// Returns len(files) for the caller's tally.
 func (w *endpointWorker) skipGivenUp(files []string) int {
 	w.events <- EndpointGivenUpEvent{
 		Endpoint:     w.ep.Name,
@@ -148,7 +147,7 @@ func (w *endpointWorker) skipGivenUp(files []string) int {
 }
 
 // uploadFile uploads one file, retrying up to the endpoint's Attempts
-// budget, and reports whether it ultimately succeeded.
+// budget, and reports whether it succeeded.
 func (w *endpointWorker) uploadFile(file string) bool {
 	remoteName := filepath.Base(file)
 	for attempt := 1; attempt <= w.ep.Attempts; attempt++ {
@@ -194,14 +193,14 @@ func (w *endpointWorker) uploadFile(file string) bool {
 	return false
 }
 
-// isPermanentErr reports whether a transfer error is unrecoverable -
-// retrying the identical delete/upload/verify call can't succeed, so
-// there's no point burning the rest of the Attempts budget or the rest
-// of the batch on this endpoint. In practice this only ever matches
-// SFTP: the pkg/sftp client normalizes an SSH_FX_PERMISSION_DENIED
-// response into os.ErrPermission, while jlaffaye/ftp surfaces raw
-// textproto reply codes that never satisfy this check - so FTP/FTPS
-// retry behavior is unchanged.
+// isPermanentErr reports whether repeating the identical
+// delete/upload/verify call is hopeless, so the worker can stop spending
+// the Attempts budget and the rest of the batch on this endpoint.
+//
+// In practice this matches SFTP alone: pkg/sftp normalizes an
+// SSH_FX_PERMISSION_DENIED response into os.ErrPermission, while
+// jlaffaye/ftp surfaces raw textproto reply codes that never match here,
+// leaving FTP/FTPS retry behavior untouched.
 func isPermanentErr(err error) bool {
 	return errors.Is(err, os.ErrPermission)
 }
@@ -214,9 +213,9 @@ const (
 	connectCanceled
 )
 
-// connect establishes the reused connection, bounding the whole
-// connect+login sequence with ConnectTimeout. A failure caused only by
-// ctx cancellation reports connectCanceled and emits no event.
+// connect opens the reused connection, bounding the whole connect+login
+// sequence with ConnectTimeout. A failure that comes down to ctx
+// cancellation reports connectCanceled and sends no event.
 func (w *endpointWorker) connect(file string, attempt int) connectResult {
 	connectCtx, cancel := context.WithTimeout(w.ctx, w.ep.ConnectTimeout)
 	err := w.up.Connect(connectCtx, w.ep)
@@ -238,8 +237,8 @@ func (w *endpointWorker) connect(file string, attempt int) connectResult {
 }
 
 // reportGivingUp explains why a file's attempt loop stopped short of its
-// Attempts budget: the circuit breaker tripped mid-file (possible when
-// MaxConsecutiveConnectFailures < Attempts).
+// Attempts budget: the circuit breaker tripped mid-file, which happens
+// when MaxConsecutiveConnectFailures < Attempts.
 func (w *endpointWorker) reportGivingUp(file string, attempt int) {
 	err := fmt.Errorf(
 		"endpoint unreachable: %d consecutive connect failures, giving up on this file",
@@ -251,8 +250,8 @@ func (w *endpointWorker) reportGivingUp(file string, attempt int) {
 }
 
 // transfer runs the delete/upload/verify sequence for one file on the
-// live connection, returning the verification method used ("" if
-// verification was skipped) or the first error encountered.
+// live connection. It returns the verification method used ("" when
+// NoVerify skipped it) or the first error it hits.
 func (w *endpointWorker) transfer(localPath, remoteName string) (verifyMethod string, err error) {
 	if w.ep.Overwrite == OverwriteDeleteFirst {
 		if err := w.up.Delete(w.ctx, remoteName); err != nil {
@@ -279,7 +278,7 @@ func (w *endpointWorker) transfer(localPath, remoteName string) (verifyMethod st
 }
 
 // disconnect closes the connection if one is open, resetting state so the
-// next attempt reconnects from scratch. Safe to call when not connected.
+// next attempt reconnects from scratch. Safe to call either way.
 func (w *endpointWorker) disconnect() {
 	if w.connected {
 		_ = w.up.Disconnect(w.ctx)
@@ -287,18 +286,17 @@ func (w *endpointWorker) disconnect() {
 	}
 }
 
-// sleepBeforeRetry waits RetryDelay before the next attempt, unless this
-// was the final attempt (in which case there's nothing to wait for).
+// sleepBeforeRetry waits RetryDelay before the next attempt. After the
+// final attempt it returns at once, with nothing left to wait for.
 func (w *endpointWorker) sleepBeforeRetry(attempt int) {
 	if attempt < w.ep.Attempts {
 		sleepRetryDelay(w.ctx, w.ep.RetryDelay)
 	}
 }
 
-// runDryRun performs the --dry-run preflight for one endpoint: connect and
-// authenticate, prove the target directory is writable by round-tripping a
-// throwaway probe file, then report how many files a real run would upload -
-// never touching the actual files being sent.
+// runDryRun preflights one endpoint: authenticate, round-trip a throwaway
+// probe file to prove the target directory takes writes, then report how
+// many files a real run would upload. It never opens those files.
 func runDryRun(
 	ctx context.Context,
 	up uploader,
@@ -323,9 +321,8 @@ func runDryRun(
 }
 
 // probeWritable proves the endpoint's target directory accepts writes by
-// uploading a tiny uniquely-named file and deleting it. This is the one
-// deliberate remote mutation a dry run makes; the probe exists on the
-// server only between its upload and its delete.
+// uploading a tiny file under a unique name and deleting it. This is the
+// one remote change a dry run makes, and it undoes it.
 func probeWritable(ctx context.Context, up uploader) error {
 	local, err := newProbeFile()
 	if err != nil {
@@ -358,9 +355,9 @@ func newProbeFile() (string, error) {
 	return f.Name(), nil
 }
 
-// probeRemoteName returns a collision-resistant name so the probe never
-// clashes with a real upload or a concurrent endpoint's probe. It avoids a
-// leading dot on purpose - servers like pure-ftpd reject dotfile writes.
+// probeRemoteName returns a collision-resistant name, keeping the probe
+// clear of real uploads and of other endpoints' probes. The name skips a
+// leading dot on purpose: servers like pure-ftpd reject dotfile writes.
 func probeRemoteName() string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])

@@ -1,15 +1,16 @@
 //go:build integration
 
-// Root-package integration test, gated behind the "integration" build
-// tag since it needs Docker. Skipped (not failed) if Docker isn't
-// reachable. Unlike internal/transport's integration tests - which dial
-// transport.DialFTPS/DialSFTP directly - this drives the public
-// LoadConfig/Upload entry points, so it's the only place that exercises
-// dispatch.go's endpoint-worker logic (retry budgets, give-up-early on a
-// permanent error, InsecureSkipVerify wiring) against real servers rather
-// than the fakeUploader mocks in dispatch_test.go. Run with:
+// Root-package integration test, behind the "integration" build tag since
+// it needs Docker. It skips, rather than fails, when Docker is out of
+// reach. Run with:
 //
 //	go test -tags integration .
+//
+// internal/transport's integration tests dial transport.DialFTPS/DialSFTP
+// directly. This one goes through LoadConfig/Upload, making it the only
+// place dispatch.go's endpoint-worker logic (retry budgets, giving up
+// early on a permanent error, InsecureSkipVerify wiring) meets a real
+// server instead of dispatch_test.go's fakeUploader.
 package ramify
 
 import (
@@ -60,8 +61,7 @@ func TestMain(m *testing.M) {
 	stopFTPS := startRootFTPS()
 	stopSFTP := startRootSFTP()
 
-	// Deferred cleanup would never run here since os.Exit skips defers,
-	// so clean up explicitly before exiting rather than deferring it.
+	// os.Exit skips defers, so clean up here, before exiting.
 	code := m.Run()
 	stopSFTP()
 	stopFTPS()
@@ -71,8 +71,8 @@ func TestMain(m *testing.M) {
 }
 
 // startRootFTPS starts a pure-ftpd container presenting the same
-// self-signed cert internal/transport's integration tests use, on a port
-// range distinct from theirs so both suites can run concurrently.
+// self-signed cert internal/transport's integration tests use, on its own
+// port range so both suites can run at once.
 func startRootFTPS() func() {
 	certPath, err := filepath.Abs("internal/transport/testdata/pure-ftpd.pem")
 	if err != nil {
@@ -90,12 +90,12 @@ func startRootFTPS() func() {
 	})
 }
 
-// startRootSFTP starts an atmoz/sftp container, on a port distinct from
-// internal/transport's so both suites can run concurrently. Its chroot
-// root (the SFTP session's default cwd, where Upload's filepath.Base
-// remote names land) is deliberately left unwritable - only "upload" is -
-// so TestIntegrationSFTPPermissionDeniedGivesUpEndToEnd can rely on it to
-// trigger a real SSH_FX_PERMISSION_DENIED.
+// startRootSFTP starts an atmoz/sftp container on its own port, so both
+// suites can run at once. Its chroot root stays unwritable, with only
+// "upload" writable, giving
+// TestIntegrationSFTPPermissionDeniedGivesUpEndToEnd a real
+// SSH_FX_PERMISSION_DENIED. That root is the session's default cwd, where
+// Upload's filepath.Base remote names land.
 func startRootSFTP() func() {
 	return testservers.StartAtmozSFTP(testservers.AtmozSFTPOptions{
 		ContainerName:  rootSFTPContainerName,
@@ -131,10 +131,10 @@ func uploadOneFile(t *testing.T, endpoints []Endpoint) []UploadEvent {
 	return collectEvents(Upload(context.Background(), []string{localPath}, endpoints, Options{}))
 }
 
-// TestIntegrationInsecureSkipVerifyEndToEnd proves the insecure_skip_verify
-// YAML flag actually reaches the TLS handshake, not just config.go's
-// validation: a self-signed cert must fail verification by default and
-// succeed once the flag is set, driven entirely through LoadConfig/Upload.
+// TestIntegrationInsecureSkipVerifyEndToEnd traces the
+// insecure_skip_verify YAML flag past config.go's validation and into the
+// TLS handshake: through LoadConfig/Upload, a self-signed cert fails
+// verification by default and passes once the flag is set.
 func TestIntegrationInsecureSkipVerifyEndToEnd(t *testing.T) {
 	t.Run("true permits a self-signed cert", func(t *testing.T) {
 		endpoints, err := LoadConfig(rootFTPSConfig(t, "true"))
@@ -142,11 +142,10 @@ func TestIntegrationInsecureSkipVerifyEndToEnd(t *testing.T) {
 			t.Fatalf("LoadConfig: %v", err)
 		}
 
-		// A stray FileErrorEvent from the endpoint's normal retry budget
-		// (e.g. the container's control port accepting TCP fractionally
-		// before pure-ftpd is ready to TLS-handshake) isn't what this test
-		// is after - only whether the upload eventually succeeds, which it
-		// can't if the self-signed cert were actually being rejected.
+		// Ignore a stray FileErrorEvent from the endpoint's retry budget,
+		// say the container's control port accepting TCP a moment before
+		// pure-ftpd can TLS-handshake. What counts is the upload
+		// succeeding, which a rejected self-signed cert would prevent.
 		events := uploadOneFile(t, endpoints)
 		if counts := countByType(events); counts["success"] != 1 {
 			t.Errorf("expected the upload to eventually succeed, got %+v events", counts)
@@ -183,19 +182,17 @@ func rootSFTPEndpoint() Endpoint {
 	}
 }
 
-// TestIntegrationSFTPPermissionDeniedGivesUpEndToEnd validates
-// dispatch.go's isPermanentErr/EndpointGivenUpEvent path against a real
-// permission-denied response, not the mocked errors.New("...") stand-ins
-// dispatch_test.go uses. isPermanentErr's own comment admits it's tuned
-// to how pkg/sftp specifically normalizes SSH_FX_PERMISSION_DENIED into
-// os.ErrPermission - a mapping only a real SFTP server can confirm.
+// TestIntegrationSFTPPermissionDeniedGivesUpEndToEnd drives dispatch.go's
+// isPermanentErr/EndpointGivenUpEvent path with a real permission-denied
+// response, where dispatch_test.go uses errors.New stand-ins.
+// isPermanentErr leans on pkg/sftp normalizing SSH_FX_PERMISSION_DENIED
+// into os.ErrPermission, and only a real SFTP server confirms that.
 //
-// atmoz/sftp's chroot root (where Upload's filepath.Base remote names
-// land, since no per-endpoint remote directory exists to redirect them
-// into "upload/") is unwritable by the login user, so every upload on
-// this endpoint fails the same way - the endpoint should give up after
-// the first file's first attempt, not burn its full Attempts budget on
-// it nor attempt the second file at all.
+// The login user can't write atmoz/sftp's chroot root, where Upload's
+// filepath.Base remote names land for want of a per-endpoint remote
+// directory. Every upload here fails alike, so the endpoint gives up
+// after the first file's first attempt, leaving the rest of its Attempts
+// budget and the second file alone.
 func TestIntegrationSFTPPermissionDeniedGivesUpEndToEnd(t *testing.T) {
 	dir := t.TempDir()
 	var files []string
@@ -235,12 +232,11 @@ func TestIntegrationSFTPPermissionDeniedGivesUpEndToEnd(t *testing.T) {
 	}
 }
 
-// TestIntegrationDryRunWriteProbeEndToEnd proves the --dry-run write probe
-// against real servers: it succeeds on the writable FTPS target and, on the
-// SFTP endpoint whose chroot root is unwritable, catches the exact
+// TestIntegrationDryRunWriteProbeEndToEnd runs the --dry-run write probe
+// against real servers. It passes on the writable FTPS target and, on the
+// SFTP endpoint with the unwritable chroot root, catches upfront the
 // permission problem TestIntegrationSFTPPermissionDeniedGivesUpEndToEnd
-// shows a real run only discovers mid-transfer - which is the whole point
-// of preflighting writability.
+// hits mid-transfer.
 func TestIntegrationDryRunWriteProbeEndToEnd(t *testing.T) {
 	t.Run("passes on a writable endpoint", func(t *testing.T) {
 		endpoints, err := LoadConfig(rootFTPSConfig(t, "true"))

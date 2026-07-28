@@ -32,9 +32,9 @@ func TestIsNotExist(t *testing.T) {
 	}
 }
 
-// fakeFTPServer is a minimal single-connection FTP server: just enough of
-// the login and PASV/STOR sequence for a real client library to drive a
-// data-connection upload against it.
+// fakeFTPServer is a single-connection FTP server covering as much of the
+// login and PASV/STOR sequence as a real client library needs to drive a
+// data-connection upload.
 type fakeFTPServer struct {
 	listener net.Listener
 	received []byte
@@ -77,8 +77,8 @@ func (s *fakeFTPServer) serve() {
 		case "PASS":
 			_ = tp.PrintfLine("230 logged in")
 		case "FEAT", "EPSV":
-			// Reported as unsupported so the client falls back to PASV,
-			// keeping this fake server to one code path.
+			// Answer "unsupported" to push the client onto PASV, keeping
+			// this fake server to one code path.
 			_ = tp.PrintfLine("502 not implemented")
 		case "TYPE":
 			_ = tp.PrintfLine("200 type set")
@@ -120,9 +120,9 @@ func (s *fakeFTPServer) serve() {
 	}
 }
 
-// TestDialFTPDataConnSurvivesConnectCtxCancellation guards against a
-// regression where ftpDialer kept using the connect-scoped ctx for data
-// connections opened after login, which dispatch.go cancels on return.
+// TestDialFTPDataConnSurvivesConnectCtxCancellation guards a regression:
+// ftpDialer used to keep the connect-scoped ctx for data connections
+// opened after login, and dispatch.go cancels that ctx on return.
 func TestDialFTPDataConnSurvivesConnectCtxCancellation(t *testing.T) {
 	server := newFakeFTPServer(t)
 	host, portStr, err := net.SplitHostPort(server.addr())
@@ -142,7 +142,7 @@ func TestDialFTPDataConnSurvivesConnectCtxCancellation(t *testing.T) {
 		Password:       "pass",
 		ConnectTimeout: 2 * time.Second,
 	})
-	cancel() // mirrors dispatch.go's connect(): canceled right after Connect returns
+	cancel() // mirrors dispatch.go's connect(), which cancels once Connect returns
 	if err != nil {
 		t.Fatalf("DialFTP: %v", err)
 	}

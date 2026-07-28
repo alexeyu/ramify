@@ -1,8 +1,8 @@
 //go:build integration
 
-// Real-server integration tests, gated behind the "integration" build
-// tag since they need Docker. Skipped (not failed) if Docker isn't
-// reachable. Run with:
+// Real-server integration tests, behind the "integration" build tag since
+// they need Docker. They skip, rather than fail, when Docker is out of
+// reach. Run with:
 //
 //	go test -tags integration ./internal/transport/...
 package transport
@@ -28,8 +28,8 @@ const (
 	sftpContainerName = "ramify-it-sftp"
 
 	ftpControlPort = 12121
-	// stilliard/pure-ftpd's default passive port range when none is set
-	// via ADDED_FLAGS; must match what's actually mapped below.
+	// stilliard/pure-ftpd's default passive port range absent an
+	// ADDED_FLAGS setting. Keep it in step with the mapping below.
 	ftpDataPorts = "30000-30009"
 	sftpPort     = 12122
 
@@ -60,8 +60,7 @@ func TestMain(m *testing.M) {
 	stopFTP := startPureFTPD()
 	stopSFTP := startAtmozSFTP()
 
-	// Deferred cleanup would never run here since os.Exit skips defers,
-	// so clean up explicitly before exiting rather than deferring it.
+	// os.Exit skips defers, so clean up here, before exiting.
 	code := m.Run()
 	stopSFTP()
 	stopFTP()
@@ -99,7 +98,7 @@ func startAtmozSFTP() func() {
 }
 
 // verifyingUploader is the subset of FTPClient/SFTPClient that
-// exerciseUploadDeleteVerify drives; both satisfy it structurally.
+// exerciseUploadDeleteVerify drives. Both satisfy it structurally.
 type verifyingUploader interface {
 	Upload(remoteName string, r io.Reader, size int64, progress func(sent, total int64)) error
 	Verify(localPath, remoteName string) (string, error)
@@ -139,9 +138,9 @@ func exerciseUploadDeleteVerify(t *testing.T, client verifyingUploader, remoteNa
 	if err := client.Delete(remoteName); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	// Delete must be idempotent: it's called unconditionally before every
-	// upload under the default delete-first overwrite mode, including
-	// the very first upload of a file that was never there.
+	// Delete must be idempotent. The default delete-first overwrite mode
+	// calls it before every upload, including the first one for a name
+	// that was never there.
 	if err := client.Delete(remoteName); err != nil {
 		t.Fatalf("Delete of an already-deleted file should be a no-op, got: %v", err)
 	}
@@ -201,18 +200,17 @@ func TestIntegrationSFTP(t *testing.T) {
 	}
 	defer func() { _ = client.Close() }()
 
-	// atmoz/sftp chroots the user at their home directory, which (per
-	// OpenSSH's ChrootDirectory rules) must not itself be writable - only
-	// the "upload" subdirectory declared when the container started is.
+	// atmoz/sftp chroots the user at their home directory, which OpenSSH's
+	// ChrootDirectory rules keep unwritable. Writes go to the "upload"
+	// subdirectory the container declared at startup.
 	exerciseUploadDeleteVerify(t, client, "upload/payload.txt")
 }
 
-// TestIntegrationSFTPLargeUploadIntegrity checks content, not just size,
-// for an upload spanning many SFTP write packets - the kind of transfer
-// exercised by UseConcurrentWrites (internal/transport/sftp.go). Verify
-// is size-only, and exerciseUploadDeleteVerify's tiny payload fits in a
-// single packet, so neither would catch a chunking/offset regression in
-// the multi-packet path.
+// TestIntegrationSFTPLargeUploadIntegrity compares content across an
+// upload spanning many SFTP write packets, the transfer UseConcurrentWrites
+// (internal/transport/sftp.go) is built for. Verify checks size alone, and
+// exerciseUploadDeleteVerify's payload fits one packet, so a chunking or
+// offset regression in the multi-packet path would slip past both.
 func TestIntegrationSFTPLargeUploadIntegrity(t *testing.T) {
 	client, err := DialSFTP(context.Background(), SFTPDialOptions{
 		Host:           "127.0.0.1",

@@ -23,26 +23,26 @@ const (
 	exitPartialFailure = 1
 	exitConfigError    = 2
 	exitUsageError     = 3
-	// exitSignalAbort is returned when a second interrupt forces an
-	// immediate stop; 128+SIGINT is the conventional shell code for it.
+	// exitSignalAbort reports that a second interrupt forced an immediate
+	// stop. 128+SIGINT is the conventional shell code for it.
 	exitSignalAbort = 130
 )
 
-// version is overridden at build time via -ldflags "-X main.version=..."
-// (Makefile, GoReleaser). resolveVersion falls back to the module version
-// when it wasn't, so `go install ...@v1.2.3` still reports the tag.
+// The Makefile and GoReleaser set version at build time via -ldflags
+// "-X main.version=...". Absent that, resolveVersion falls back to the
+// module version, so `go install ...@v1.2.3` still reports the tag.
 var version = "dev"
 
 // resolveVersion reports the version with any leading "v" trimmed, so the
-// GoReleaser (0.1.0), Makefile, and `go install` (both v0.1.0) build paths
-// all print it identically.
+// GoReleaser (0.1.0), Makefile, and `go install` (both v0.1.0) build
+// paths print the same string.
 func resolveVersion() string {
 	return strings.TrimPrefix(rawVersion(), "v")
 }
 
-// rawVersion returns the ldflags-injected version if set, else the version
-// Go embeds in build info for `go install pkg@vX.Y.Z` builds, else "dev"
-// for a plain local build.
+// rawVersion returns the ldflags-injected version, or the version Go
+// embeds in build info for `go install pkg@vX.Y.Z`, or "dev" for a plain
+// local build.
 func rawVersion() string {
 	if version != "dev" {
 		return version
@@ -64,10 +64,10 @@ func main() {
 	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// handleSignals cancels ctx on the first interrupt/termination signal so the
-// run stops gracefully - no new transfers or retries, results still reported.
-// A second signal hard-exits: an in-flight blocking transfer otherwise runs
-// to completion, so this is the user's escape hatch from a stuck upload.
+// handleSignals cancels ctx on the first interrupt or termination signal,
+// stopping new transfers and retries while still reporting results. A
+// second signal hard-exits, your escape hatch from a stuck upload, since
+// an in-flight blocking transfer otherwise runs to completion.
 func handleSignals(sigCh <-chan os.Signal, cancel context.CancelFunc, exit func(int)) {
 	<-sigCh
 	cancel()
@@ -86,9 +86,9 @@ type cliOptions struct {
 	paths      []string
 }
 
-// parseArgs returns nil options (and the exit code to use) for --help,
-// --version, and any usage error, so run's caller doesn't need to
-// distinguish "asked for help" from "got it wrong" - both just stop.
+// parseArgs returns nil options, plus the exit code to use, for --help,
+// --version, and any usage error. run then stops on all three without
+// telling "asked for help" apart from "got it wrong".
 func parseArgs(args []string, stdout, stderr io.Writer) (*cliOptions, int) {
 	fs := flag.NewFlagSet("ramify", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -144,11 +144,12 @@ func parseArgs(args []string, stdout, stderr io.Writer) (*cliOptions, int) {
 }
 
 // parseInterleaved runs fs.Parse repeatedly so flags and positionals may
-// appear in any order - stdlib flag otherwise stops at the first
-// positional. Everything after the first "--" is taken literally, so
-// filenames beginning with "-" can be uploaded (e.g. `--config c.yml --
-// -weird.jpg`); the re-parse loop would otherwise re-interpret them as
-// flags. Returns the collected positionals, or the first error.
+// appear in any order, which stdlib flag alone won't do: it stops at the
+// first positional. Returns the collected positionals, or the first error.
+//
+// Everything after the first "--" it takes literally, so you can upload a
+// filename beginning with "-" (e.g. `--config c.yml -- -weird.jpg`); the
+// re-parse loop would otherwise read those as flags.
 func parseInterleaved(fs *flag.FlagSet, args []string) ([]string, error) {
 	var trailing []string
 	if i := slices.Index(args, "--"); i >= 0 {
@@ -172,11 +173,13 @@ func parseInterleaved(fs *flag.FlagSet, args []string) ([]string, error) {
 	return append(positionals, trailing...), nil
 }
 
-// expandPaths turns positional file/dir arguments into a flat file list:
-// directories expand non-recursively, subdirectories and hidden/dotfiles
-// are skipped. A direct argument that isn't a regular file (FIFO, device,
-// socket) is rejected rather than silently accepted - opening it later
-// could hang the upload forever (e.g. a FIFO with no writer).
+// expandPaths turns positional file/dir arguments into a flat file list.
+// Directories expand one level deep, skipping subdirectories and
+// dotfiles.
+//
+// It rejects a direct argument that isn't a regular file (FIFO, device,
+// socket), since opening one later could hang the upload forever, as a
+// FIFO with no writer would.
 func expandPaths(paths []string) ([]string, error) {
 	var files []string
 	for _, p := range paths {
@@ -219,9 +222,9 @@ func expandPaths(paths []string) ([]string, error) {
 	return files, nil
 }
 
-// checkBasenameCollisions rejects inputs that would map to the same
-// remote filename (its basename) - e.g. a/img.jpg and b/img.jpg - which
-// under the default delete-first overwrite would silently clobber.
+// checkBasenameCollisions rejects inputs that map to the same remote
+// filename, a/img.jpg and b/img.jpg for instance. Under the default
+// delete-first overwrite, one would clobber the other without a word.
 func checkBasenameCollisions(files []string) error {
 	seen := make(map[string]string, len(files))
 	for _, f := range files {
@@ -235,10 +238,10 @@ func checkBasenameCollisions(files []string) error {
 	return nil
 }
 
-// warnIfConfigReadable prints an advisory to stderr if the config file's
-// permissions let the group or others read it - config files routinely
-// hold plaintext credentials (see config.yml.example), and unlike a
-// missing endpoint field this can't be caught by validation.
+// warnIfConfigReadable prints an advisory to stderr when the config
+// file's permissions let the group or others read it. These files hold
+// plaintext credentials (see config.yml.example), which LoadConfig's
+// validation has no way to protect.
 func warnIfConfigReadable(path string, stderr io.Writer) {
 	info, err := os.Stat(path)
 	if err != nil {

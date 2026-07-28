@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// fakeUploader is the in-memory uploader used to test the fan-out/retry
-// engine without any network activity.
+// fakeUploader is the in-memory uploader these tests drive the fan-out
+// and retry engine with, over no network at all.
 type fakeUploader struct {
 	mu sync.Mutex
 
@@ -20,10 +20,9 @@ type fakeUploader struct {
 
 	failUploadN int
 	uploadCalls int
-	// uploadErr, if set, is returned instead of the default "simulated
-	// upload failure" for the calls covered by failUploadN - lets tests
-	// inject a specific error (e.g. os.ErrPermission) to exercise
-	// error-classification paths.
+	// uploadErr replaces the default "simulated upload failure" for the
+	// calls failUploadN covers, letting a test inject a specific error
+	// such as os.ErrPermission.
 	uploadErr error
 
 	failDeleteN int
@@ -34,14 +33,14 @@ type fakeUploader struct {
 
 	disconnectCalls int
 
-	// beforeUpload, if set, runs at the start of each Upload with the
-	// 1-based call number - a hook for tests to cancel mid-transfer.
+	// beforeUpload runs at the start of each Upload with the 1-based call
+	// number, a hook for canceling mid-transfer.
 	beforeUpload func(call int)
 }
 
 func (f *fakeUploader) Connect(ctx context.Context, ep Endpoint) error {
-	// Real transports honor ctx at connect time; mirror that so tests can
-	// exercise cancellation during the retry loop's reconnect.
+	// Real transports honor ctx at connect time. Mirroring that here lets
+	// tests cancel during the retry loop's reconnect.
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -104,8 +103,8 @@ func (f *fakeUploader) Verify(ctx context.Context, localPath, remoteName string)
 }
 
 // withFakeUploader registers f as the transport for every protocol for
-// the duration of the calling test, restoring the previous newUploader
-// afterwards.
+// the duration of the calling test, then restores the previous
+// newUploader.
 func withFakeUploader(t *testing.T, f *fakeUploader) {
 	t.Helper()
 	prev := newUploader
@@ -312,11 +311,9 @@ func TestDispatchOverwriteModes(t *testing.T) {
 }
 
 func TestDispatchUnregisteredProtocol(t *testing.T) {
-	// Deliberately don't register a fake transport: exercises the
-	// no-transport-for-protocol path via a Protocol value config
-	// validation would never let through (LoadConfig rejects anything
-	// other than ftp/ftps/sftp), but Upload is a public API a caller
-	// could still invoke directly with one.
+	// No fake transport here, on purpose: this covers the
+	// no-transport-for-protocol path. LoadConfig rejects any protocol
+	// beyond ftp/ftps/sftp, but a caller can still hand one to Upload.
 	ep := testEndpoint("ep1")
 	ep.Protocol = Protocol("bogus")
 	events := collectEvents(Upload(
@@ -374,16 +371,14 @@ func TestDispatchCircuitBreakerSkipsRemainingFilesAfterConnectFailures(t *testin
 	}
 
 	counts := countByType(events)
-	// 3 genuine connect-failure events for the first file, plus 1 more
-	// explaining why it gave up before exhausting Attempts... except here
-	// MaxConsecutiveConnectFailures == Attempts, so the trip coincides
-	// with the file's own last attempt.
+	// 3 real connect-failure events for the first file, plus 1 explaining
+	// why it gave up early. Here MaxConsecutiveConnectFailures ==
+	// Attempts, so the trip lands on the file's own last attempt.
 	wantFileErrors := ep.MaxConsecutiveConnectFailures + 1
 	if counts["error"] != wantFileErrors {
 		t.Errorf("expected %d error events, got %d", wantFileErrors, counts["error"])
 	}
-	// Every other remaining file is bundled into a single event, never
-	// dialed - not one FileErrorEvent apiece.
+	// One event carries every remaining file, none of them dialed.
 	if counts["unreachable"] != 1 {
 		t.Errorf("expected exactly 1 unreachable event (not one per skipped file), got %d",
 			counts["unreachable"])
@@ -406,10 +401,9 @@ func TestDispatchCircuitBreakerSkipsRemainingFilesAfterConnectFailures(t *testin
 }
 
 func TestDispatchCircuitBreakerTripsMidFileWhenLowerThanAttempts(t *testing.T) {
-	// Attempts (10) is deliberately much larger than
-	// MaxConsecutiveConnectFailures (3): the very first file should stop
-	// retrying once the breaker trips, rather than burning its whole
-	// 10-attempt budget against a server that already isn't answering.
+	// Attempts (10) dwarfs MaxConsecutiveConnectFailures (3) on purpose:
+	// the first file should stop retrying once the breaker trips, keeping
+	// the other 7 attempts off a server that already isn't answering.
 	f := &fakeUploader{failConnectN: 999}
 	withFakeUploader(t, f)
 
@@ -535,8 +529,8 @@ func TestDispatchPermanentErrorAbandonsBatchWithoutRetry(t *testing.T) {
 }
 
 func TestDispatchNonPermanentErrorStillRetriesNormally(t *testing.T) {
-	// A plain error (as FTP/FTPS transports produce, never os.ErrPermission)
-	// must keep retrying instead of tripping the new fail-fast path.
+	// A plain error, the kind FTP/FTPS transports produce, must keep
+	// retrying instead of tripping the fail-fast path.
 	f := &fakeUploader{failUploadN: 1}
 	withFakeUploader(t, f)
 
@@ -554,10 +548,9 @@ func TestDispatchNonPermanentErrorStillRetriesNormally(t *testing.T) {
 }
 
 func TestDispatchCircuitBreakerResetsAfterSuccessfulConnect(t *testing.T) {
-	// Only the very first connect call fails; every later one (including
-	// the reconnects for files b and c) succeeds, so the streak should
-	// reset to zero and every file after the first should be attempted
-	// normally rather than skipped.
+	// Only the first connect call fails. Later ones succeed, including the
+	// reconnects for files b and c, so the streak resets to zero and the
+	// worker attempts every file after the first.
 	f := &fakeUploader{failConnectN: 1, failUploadN: 1}
 	withFakeUploader(t, f)
 
@@ -603,8 +596,8 @@ func TestDispatchContextCanceledBeforeStart(t *testing.T) {
 func TestDispatchCancelDuringRetryEmitsNoSpuriousErrors(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 
-	// Every upload fails, so each attempt disconnects and reconnects -
-	// the retry path. Cancel while the first attempt is mid-upload.
+	// Every upload fails, putting each attempt through the retry path's
+	// disconnect and reconnect. Cancel while the first is mid-upload.
 	f := &fakeUploader{failUploadN: 1000}
 	f.beforeUpload = func(call int) {
 		if call == 1 {
@@ -618,8 +611,8 @@ func TestDispatchCancelDuringRetryEmitsNoSpuriousErrors(t *testing.T) {
 	events := collectEvents(Upload(ctx, []string{"a.jpg"}, []Endpoint{ep}, Options{NoVerify: true}))
 
 	counts := countByType(events)
-	// Only the first attempt's genuine upload failure should be reported;
-	// the remaining attempts must not run once canceled.
+	// Only the first attempt's real upload failure gets reported. The
+	// remaining attempts must not run once canceled.
 	if counts["error"] > 1 {
 		t.Errorf("expected at most one error event after cancellation, got %d", counts["error"])
 	}

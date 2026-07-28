@@ -1,8 +1,7 @@
-// Package testdocker provides minimal Docker container lifecycle helpers
-// shared by this repo's integration tests (gated behind the "integration"
-// build tag in their own packages). It has no build tag itself since it
-// carries no test-only imports, but nothing outside integration tests
-// references it.
+// Package testdocker provides the Docker container lifecycle helpers this
+// repo's integration tests share (those tests sit behind the "integration"
+// build tag in their own packages). It carries no build tag of its own,
+// having no test-only imports, and nothing else references it.
 package testdocker
 
 import (
@@ -18,11 +17,10 @@ func Available() bool {
 	return exec.Command("docker", "info").Run() == nil
 }
 
-// Run starts a container named name via `docker run -d --name name
-// runArgs...`, first force-removing any leftover container with the same
-// name from a previous run. It exits the process on failure: this is
-// meant to be called from TestMain, where a deferred cleanup would never
-// run anyway since m.Run()'s caller exits via os.Exit.
+// Run starts a container via `docker run -d --name name runArgs...`,
+// force-removing any leftover of the same name from a previous run first.
+// It exits the process on failure, which suits its caller: TestMain, where
+// m.Run()'s os.Exit would skip a deferred cleanup anyway.
 func Run(name string, runArgs ...string) {
 	Remove(name)
 
@@ -33,8 +31,8 @@ func Run(name string, runArgs ...string) {
 	}
 }
 
-// Remove force-removes a container by name, ignoring errors so it's safe
-// to call as a best-effort cleanup whether or not the container exists.
+// Remove force-removes a container by name, ignoring errors, so cleanup
+// can call it whether or not the container exists.
 func Remove(name string) {
 	_ = exec.Command("docker", "rm", "-f", name).Run()
 }

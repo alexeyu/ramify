@@ -11,13 +11,13 @@ import (
 )
 
 // newUploader selects the uploader implementation for protocol. It's a
-// package variable so tests can substitute a fake (see withFakeUploader
-// in dispatch_test.go).
+// package variable so tests can swap in a fake (see withFakeUploader in
+// dispatch_test.go).
 var newUploader = newRealUploader
 
-// remoteClient is the common surface every internal/transport client
-// (FTPClient, SFTPClient) exposes; transportUploader adapts it to the
-// uploader interface without either package depending on the other.
+// remoteClient is the surface both internal/transport clients (FTPClient,
+// SFTPClient) share. transportUploader adapts it to the uploader
+// interface, keeping the two packages independent.
 type remoteClient interface {
 	Close() error
 	Delete(remoteName string) error
@@ -25,9 +25,9 @@ type remoteClient interface {
 	Verify(localPath, remoteName string) (method string, err error)
 }
 
-// transportUploader adapts one internal/transport client to the
-// uploader interface dispatch.go drives. ctx is honored only at Connect
-// time; an in-flight call runs to completion even if ctx is canceled.
+// transportUploader adapts one internal/transport client to the uploader
+// interface dispatch.go drives. Only Connect honors ctx; an in-flight
+// call runs to completion after a cancellation.
 type transportUploader struct {
 	dial   func(ctx context.Context, ep Endpoint) (remoteClient, error)
 	client remoteClient

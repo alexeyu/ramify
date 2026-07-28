@@ -38,8 +38,8 @@ func runPrinterWithEvents(
 	return runPrinterWithClock(mode, jsonOutput, synthetic, time.Now)
 }
 
-// runPrinterWithClock is runPrinterWithEvents with an injectable clock, so
-// tests can exercise the progress debounce's time gate deterministically.
+// runPrinterWithClock is runPrinterWithEvents with an injectable clock,
+// which pins down the progress debounce's time gate.
 func runPrinterWithClock(
 	mode outputMode, jsonOutput bool, synthetic []ramify.UploadEvent, now func() time.Time,
 ) (stdout, stderr string, failed bool) {
@@ -145,15 +145,14 @@ func TestPrinterDefaultModeOmitsFileStart(t *testing.T) {
 	}
 }
 
-// TestPrinterProgressThrottlesByPercentStep asserts that, with time never
-// standing in the way, a progress line only prints on crossing a new 10%
-// step - not the 0-9% sliver, and not within a step that was already
-// printed.
+// TestPrinterProgressThrottlesByPercentStep holds the time gate open and
+// checks that a progress line prints on crossing a new 10% step, skipping
+// the 0-9% sliver and any step already printed.
 func TestPrinterProgressThrottlesByPercentStep(t *testing.T) {
 	base := time.Unix(0, 0)
 	tick := 0
-	// Each call advances the clock well past progressMinInterval, so only
-	// the percent-step gate is under test here.
+	// Each call advances the clock past progressMinInterval, leaving the
+	// percent-step gate as the only thing under test.
 	clock := func() time.Time {
 		tick++
 		return base.Add(time.Duration(tick) * 2 * time.Second)
@@ -188,10 +187,9 @@ func TestPrinterProgressThrottlesByPercentStep(t *testing.T) {
 	}
 }
 
-// TestPrinterProgressDebouncesByTime is a regression test for the reported
-// noise: a small/fast file whose reads cross several 10% steps within
-// milliseconds must not print one line per step - only time-spaced updates
-// (plus the final 100%) do.
+// TestPrinterProgressDebouncesByTime is a regression test for the noise a
+// user reported. A small, fast file whose reads cross several 10% steps
+// in milliseconds prints one time-spaced update, plus the final 100%.
 func TestPrinterProgressDebouncesByTime(t *testing.T) {
 	frozen := time.Unix(0, 0)
 	clock := func() time.Time { return frozen }
@@ -216,9 +214,9 @@ func TestPrinterProgressDebouncesByTime(t *testing.T) {
 	}
 }
 
-// TestPrinterProgressResetsOnFileStart ensures a retry's progress starts
-// fresh: without the reset, a second attempt that also reaches (say) 10%
-// would be suppressed as "already printed" from the first attempt.
+// TestPrinterProgressResetsOnFileStart keeps a retry's progress starting
+// fresh. Without the reset, a second attempt reaching 10% again would
+// count as already printed by the first.
 func TestPrinterProgressResetsOnFileStart(t *testing.T) {
 	base := time.Unix(0, 0)
 	tick := 0

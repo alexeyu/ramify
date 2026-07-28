@@ -7,8 +7,8 @@ import (
 )
 
 // FTPSDialOptions configures an explicit-AUTH-TLS FTP connection (the
-// ftps protocol): the control connection starts on port 21 like plain
-// FTP and upgrades via AUTH TLS, not implicit FTPS on a separate port.
+// ftps protocol). The control connection starts on port 21 like plain FTP
+// and upgrades via AUTH TLS, leaving implicit FTPS unsupported.
 type FTPSDialOptions struct {
 	Host           string
 	Port           int // 0 means defaultFTPPort
@@ -16,15 +16,15 @@ type FTPSDialOptions struct {
 	Password       string
 	ConnectTimeout time.Duration
 	StallTimeout   time.Duration // 0 disables idle-stall protection
-	// TLSConfig overrides the default. Optional; ServerName or
-	// ClientSessionCache left unset are filled in automatically (see
-	// resolveTLSConfig) - required for many servers' data connections.
+	// TLSConfig overrides the default. Optional: resolveTLSConfig fills in
+	// ServerName and ClientSessionCache when left unset, which many
+	// servers require for their data connections.
 	TLSConfig *tls.Config
 }
 
 // DialFTPS connects and authenticates over FTP with explicit AUTH TLS.
-// It returns the same FTPClient as DialFTP - once connected, FTP and
-// FTPS sessions behave identically for upload/delete/verify/list.
+// It returns the same FTPClient as DialFTP, since once connected the two
+// behave alike for upload/delete/verify/list.
 func DialFTPS(ctx context.Context, opts FTPSDialOptions) (*FTPClient, error) {
 	return dial(ctx, dialConfig{
 		Host:           opts.Host,

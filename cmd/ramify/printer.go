@@ -9,17 +9,17 @@ import (
 	"github.com/alexeyu/ramify"
 )
 
-// progressPercentStep is the finest resolution verbose progress lines are
-// printed at; progressMinInterval additionally debounces by wall-clock
-// time so a small/fast file - which can cross several 10% steps within
-// milliseconds - doesn't still print one line per step.
+// progressPercentStep is the finest resolution verbose progress lines
+// print at. progressMinInterval debounces them by wall-clock time too,
+// keeping a small, fast file that crosses several 10% steps in
+// milliseconds down to one line.
 const (
 	progressPercentStep = 10
 	progressMinInterval = time.Second
 )
 
 // progressState is a printer's per-(endpoint,file) memory of the last
-// verbose progress line it printed, used to throttle ProgressEvent output.
+// verbose progress line it printed, which throttles ProgressEvent output.
 type progressState struct {
 	lastPercent int
 	lastPrinted time.Time
@@ -49,7 +49,7 @@ type printer struct {
 	mode           outputMode
 	json           bool
 	progress       map[string]*progressState
-	// now is a seam for tests to fake wall-clock time; real callers get
+	// now is a seam for tests to fake wall-clock time. Real callers get
 	// time.Now.
 	now func() time.Time
 }
@@ -131,22 +131,23 @@ func (p *printer) handle(ev ramify.UploadEvent) {
 	}
 }
 
-// formatSeconds renders an event's timing as seconds with two decimals -
-// friendlier than raw milliseconds for a per-file or per-endpoint time.
+// formatSeconds renders an event's timing as seconds with two decimals,
+// which reads better than raw milliseconds for a per-file time.
 func formatSeconds(d ramify.Duration) string {
 	return fmt.Sprintf("%.2fs", time.Duration(d).Seconds())
 }
 
-// progressKey identifies one (endpoint,file) pair's progress-throttle state.
-// A literal NUL can't appear in either field, so it's a safe separator.
+// progressKey identifies one (endpoint,file) pair's progress-throttle
+// state. Neither field can hold a literal NUL, which makes it a safe
+// separator.
 func progressKey(endpoint, file string) string {
 	return endpoint + "\x00" + file
 }
 
 // handleProgress prints a verbose progress line at most every
-// progressPercentStep points and progressMinInterval, so a large/slow
-// transfer gets periodic updates without a small/fast one flooding the
-// output with a line per internal read-buffer chunk.
+// progressPercentStep points and progressMinInterval. A large, slow
+// transfer gets regular updates; a small, fast one stops short of a line
+// per read-buffer chunk.
 func (p *printer) handleProgress(e ramify.ProgressEvent) {
 	key := progressKey(e.Endpoint, e.File)
 	st, ok := p.progress[key]
@@ -163,7 +164,7 @@ func (p *printer) handleProgress(e ramify.ProgressEvent) {
 	final := e.BytesSent >= e.TotalBytes
 
 	// Skip the earliest 0-9% sliver: FileStartEvent already announced the
-	// upload beginning, so the first useful update is the first full step.
+	// upload, leaving the first full step as the first useful update.
 	if bucket == 0 && !final {
 		return
 	}
@@ -196,9 +197,9 @@ func (p *printer) write(w io.Writer, ev ramify.UploadEvent, text string) {
 	_, _ = fmt.Fprintln(w, text)
 }
 
-// eventTypeName returns the "type" discriminator jsonPayload injects,
-// so JSON consumers can tell events apart without relying on which
-// fields happen to be present.
+// eventTypeName returns the "type" discriminator jsonPayload injects, so
+// JSON consumers can tell events apart by name instead of by which fields
+// are present.
 func eventTypeName(ev ramify.UploadEvent) string {
 	switch ev.(type) {
 	case ramify.FileStartEvent:

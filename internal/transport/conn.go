@@ -9,9 +9,9 @@ import (
 	"time"
 )
 
-// verifyBySize confirms remoteName matches localPath's size - the size-only
-// check both FTP/FTPS and SFTP fall back to, lacking a portable remote-hash
-// command. remoteSize fetches the remote size for the calling transport.
+// verifyBySize confirms remoteName matches localPath's size. Both
+// FTP/FTPS and SFTP fall back to this check for want of a portable
+// remote-hash command. remoteSize fetches the size for the caller.
 func verifyBySize(localPath, remoteName string, remoteSize func(string) (int64, error)) (
 	method string, err error,
 ) {
@@ -38,23 +38,23 @@ func resolvePort(port, def int) int {
 }
 
 // armConnectDeadline gives conn a deadline covering the whole
-// connect+login/handshake phase, so a stalling server fails instead of
-// blocking forever. clearDeadline lifts it once the session is up.
+// connect+login/handshake phase, so a stalling server fails the dial
+// instead of blocking forever. clearDeadline lifts it afterwards.
 func armConnectDeadline(conn net.Conn, timeout time.Duration) {
 	if timeout > 0 {
 		_ = conn.SetDeadline(time.Now().Add(timeout))
 	}
 }
 
-// clearDeadline removes any deadline armConnectDeadline set, called once the
-// session is up so transfers run under the idle stall timeout instead.
+// clearDeadline removes any deadline armConnectDeadline set. Callers run
+// it once the session is up, handing transfers to the idle stall timeout.
 func clearDeadline(conn net.Conn) {
 	_ = conn.SetDeadline(time.Time{})
 }
 
-// stallGuard is shared by every connection opened for one endpoint
-// dial. It flips once from connecting to established, switching the
-// guardedConns it wraps from passive to idle-timeout enforcement.
+// stallGuard covers every connection opened for one endpoint dial. It
+// flips once from connecting to established, switching the guardedConns
+// it wraps from passive to idle-timeout enforcement.
 type stallGuard struct {
 	stallTimeout time.Duration
 	established  atomic.Bool
@@ -69,8 +69,8 @@ func (g *stallGuard) wrap(c net.Conn) *guardedConn {
 func (g *stallGuard) markEstablished() { g.established.Store(true) }
 
 // guardedConn enforces an idle (stall) timeout: once established, every
-// Read/Write pushes the deadline to now+stallTimeout, so a stalled
-// transfer fails instead of blocking forever.
+// Read/Write pushes the deadline to now+stallTimeout, failing a transfer
+// that stops making progress.
 type guardedConn struct {
 	net.Conn
 	guard *stallGuard
@@ -93,8 +93,8 @@ func (c *guardedConn) arm(setDeadline func(time.Time) error) {
 	_ = setDeadline(time.Now().Add(c.guard.stallTimeout))
 }
 
-// progressReader wraps r to report cumulative bytes read via onProgress,
-// shared by FTP's Stor and SFTP's io.Copy upload paths.
+// progressReader wraps r to report cumulative bytes read through
+// onProgress. FTP's Stor and SFTP's io.Copy upload paths both use it.
 type progressReader struct {
 	r          io.Reader
 	sent       int64
@@ -115,9 +115,8 @@ func (p *progressReader) Read(buf []byte) (int, error) {
 
 // Size reports the total bytes the wrapped reader will yield. pkg/sftp's
 // File.ReadFrom type-switches for a Size/Len/Stat method to size its
-// concurrent-write pipeline; without this, it can't tell progressReader's
-// length apart from "unknown" and silently falls back to one write in
-// flight at a time.
+// concurrent-write pipeline; lacking one, it reads progressReader as
+// unknown length and drops to one write in flight at a time.
 func (p *progressReader) Size() int64 {
 	return p.total
 }

@@ -67,8 +67,8 @@ func TestParseArgsValid(t *testing.T) {
 }
 
 func TestParseArgsInterleavedPathsAndFlags(t *testing.T) {
-	// The documented invocation puts paths before --config; flags and
-	// positionals must be accepted in any order.
+	// The documented invocation puts paths before --config, and parseArgs
+	// takes flags and positionals in any order.
 	cases := [][]string{
 		{"a.jpg", "dir/", "--config", "x.yaml"},
 		{"a.jpg", "--config", "x.yaml", "dir/"},
@@ -91,8 +91,8 @@ func TestParseArgsInterleavedPathsAndFlags(t *testing.T) {
 }
 
 func TestParseArgsDoubleDashTakesRestLiterally(t *testing.T) {
-	// Everything after "--" is a path, even if it looks like a flag, so
-	// filenames beginning with "-" can be uploaded.
+	// Everything after "--" is a path, flag-shaped or not, so you can
+	// upload a filename beginning with "-".
 	var stdout, stderr bytes.Buffer
 	opts, code := parseArgs(
 		[]string{"--config", "x.yaml", "a.jpg", "--", "-weird.jpg", "--also-weird"},

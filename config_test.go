@@ -121,9 +121,9 @@ endpoints:
 	if endpoints[0].Attempts != 10 {
 		t.Errorf("expected attempts=10, got %d", endpoints[0].Attempts)
 	}
-	// The point of this field being independent: a generous per-file
-	// retry budget doesn't have to imply an equally generous tolerance
-	// for consecutive connect failures across the batch.
+	// The two settings stay independent: a generous per-file retry budget
+	// can sit alongside a tight tolerance for consecutive connect failures
+	// across the batch.
 	if endpoints[0].MaxConsecutiveConnectFailures != 5 {
 		t.Errorf("expected max_consecutive_connect_failures=5, got %d",
 			endpoints[0].MaxConsecutiveConnectFailures)
