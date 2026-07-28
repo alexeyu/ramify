@@ -10,7 +10,7 @@
 // than the fakeUploader mocks in dispatch_test.go. Run with:
 //
 //	go test -tags integration .
-package uploadfun
+package ramify
 
 import (
 	"context"
@@ -20,18 +20,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alexeyu/uploadfun/internal/testdocker"
-	"github.com/alexeyu/uploadfun/internal/testservers"
+	"github.com/alexeyu/ramify/internal/testdocker"
+	"github.com/alexeyu/ramify/internal/testservers"
 )
 
 const (
-	rootFTPSContainerName = "uploadfun-it-root-pureftpd"
+	rootFTPSContainerName = "ramify-it-root-pureftpd"
 	rootFTPSControlPort   = 12131
 	rootFTPSDataPorts     = "30020-30029"
 	rootFTPSUser          = "testuser"
 	rootFTPSPassword      = "testpass"
 
-	rootSFTPContainerName = "uploadfun-it-root-sftp"
+	rootSFTPContainerName = "ramify-it-root-sftp"
 	rootSFTPPort          = 12132
 	rootSFTPUser          = "testuser"
 	rootSFTPPassword      = "testpass"
@@ -46,7 +46,7 @@ func TestMain(m *testing.M) {
 	}
 
 	var err error
-	rootITHome, err = os.MkdirTemp("", "uploadfun-root-integration-home")
+	rootITHome, err = os.MkdirTemp("", "ramify-root-integration-home")
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)

@@ -1,7 +1,7 @@
 # Copy this file to config.yml (or any path) and fill in your own
 # endpoints. Run with:
 #
-#   uploadfun path/to/file-or-dir --config config.yml
+#   ramify path/to/file-or-dir --config config.yml
 #
 # Add --dry-run first to check connectivity/credentials without
 # transferring anything.

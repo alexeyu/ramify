@@ -1,4 +1,4 @@
-package uploadfun
+package ramify
 
 import (
 	"errors"

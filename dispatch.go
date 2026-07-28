@@ -1,4 +1,4 @@
-package uploadfun
+package ramify
 
 import (
 	"context"
@@ -346,12 +346,12 @@ func probeWritable(ctx context.Context, up uploader) error {
 // newProbeFile writes a throwaway local file for the write probe and
 // returns its path; the caller removes it.
 func newProbeFile() (string, error) {
-	f, err := os.CreateTemp("", "uploadfun-probe-*")
+	f, err := os.CreateTemp("", "ramify-probe-*")
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = f.Close() }()
-	if _, err := f.WriteString("uploadfun dry-run write probe\n"); err != nil {
+	if _, err := f.WriteString("ramify dry-run write probe\n"); err != nil {
 		_ = os.Remove(f.Name())
 		return "", err
 	}
@@ -364,7 +364,7 @@ func newProbeFile() (string, error) {
 func probeRemoteName() string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
-	return fmt.Sprintf("uploadfun-probe-%x.tmp", b)
+	return fmt.Sprintf("ramify-probe-%x.tmp", b)
 }
 
 func failAllFiles(ep Endpoint, files []string, err error, events chan<- UploadEvent) {

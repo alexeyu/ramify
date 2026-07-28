@@ -1,4 +1,4 @@
-package uploadfun
+package ramify
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/alexeyu/uploadfun/internal/transport"
+	"github.com/alexeyu/ramify/internal/transport"
 )
 
 // newUploader selects the uploader implementation for protocol. It's a

@@ -1,4 +1,4 @@
-module github.com/alexeyu/uploadfun
+module github.com/alexeyu/ramify
 
 go 1.26
 

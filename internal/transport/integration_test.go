@@ -19,13 +19,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alexeyu/uploadfun/internal/testdocker"
-	"github.com/alexeyu/uploadfun/internal/testservers"
+	"github.com/alexeyu/ramify/internal/testdocker"
+	"github.com/alexeyu/ramify/internal/testservers"
 )
 
 const (
-	ftpContainerName  = "uploadfun-it-pureftpd"
-	sftpContainerName = "uploadfun-it-sftp"
+	ftpContainerName  = "ramify-it-pureftpd"
+	sftpContainerName = "ramify-it-sftp"
 
 	ftpControlPort = 12121
 	// stilliard/pure-ftpd's default passive port range when none is set
@@ -46,7 +46,7 @@ func TestMain(m *testing.M) {
 	}
 
 	var err error
-	itHome, err = os.MkdirTemp("", "uploadfun-integration-home")
+	itHome, err = os.MkdirTemp("", "ramify-integration-home")
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)

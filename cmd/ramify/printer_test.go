@@ -8,23 +8,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alexeyu/uploadfun"
+	"github.com/alexeyu/ramify"
 )
 
-func syntheticEvents() []uploadfun.UploadEvent {
-	return []uploadfun.UploadEvent{
-		uploadfun.ProgressEvent{Endpoint: "ep1", File: "a.jpg", BytesSent: 50, TotalBytes: 100},
-		uploadfun.FileSuccessEvent{
+func syntheticEvents() []ramify.UploadEvent {
+	return []ramify.UploadEvent{
+		ramify.ProgressEvent{Endpoint: "ep1", File: "a.jpg", BytesSent: 50, TotalBytes: 100},
+		ramify.FileSuccessEvent{
 			Endpoint: "ep1", File: "a.jpg", VerifyMethod: "size",
-			Elapsed: uploadfun.Duration(1234 * time.Millisecond),
+			Elapsed: ramify.Duration(1234 * time.Millisecond),
 		},
-		uploadfun.FileErrorEvent{
+		ramify.FileErrorEvent{
 			Endpoint: "ep2", File: "b.jpg", Attempt: 1, Reason: "boom", Err: errors.New("boom"),
 		},
-		uploadfun.EndpointDoneEvent{
-			Endpoint: "ep1", Succeeded: 1, Failed: 0, Elapsed: uploadfun.Duration(2500 * time.Millisecond),
+		ramify.EndpointDoneEvent{
+			Endpoint: "ep1", Succeeded: 1, Failed: 0, Elapsed: ramify.Duration(2500 * time.Millisecond),
 		},
-		uploadfun.EndpointDoneEvent{Endpoint: "ep2", Succeeded: 0, Failed: 1},
+		ramify.EndpointDoneEvent{Endpoint: "ep2", Succeeded: 0, Failed: 1},
 	}
 }
 
@@ -33,7 +33,7 @@ func runPrinter(mode outputMode, jsonOutput bool) (stdout, stderr string, failed
 }
 
 func runPrinterWithEvents(
-	mode outputMode, jsonOutput bool, synthetic []uploadfun.UploadEvent,
+	mode outputMode, jsonOutput bool, synthetic []ramify.UploadEvent,
 ) (stdout, stderr string, failed bool) {
 	return runPrinterWithClock(mode, jsonOutput, synthetic, time.Now)
 }
@@ -41,13 +41,13 @@ func runPrinterWithEvents(
 // runPrinterWithClock is runPrinterWithEvents with an injectable clock, so
 // tests can exercise the progress debounce's time gate deterministically.
 func runPrinterWithClock(
-	mode outputMode, jsonOutput bool, synthetic []uploadfun.UploadEvent, now func() time.Time,
+	mode outputMode, jsonOutput bool, synthetic []ramify.UploadEvent, now func() time.Time,
 ) (stdout, stderr string, failed bool) {
 	var outBuf, errBuf bytes.Buffer
 	p := newPrinter(&outBuf, &errBuf, mode, jsonOutput)
 	p.now = now
 
-	events := make(chan uploadfun.UploadEvent)
+	events := make(chan ramify.UploadEvent)
 	go func() {
 		for _, e := range synthetic {
 			events <- e
@@ -126,8 +126,8 @@ func TestPrinterVerboseModeIncludesProgress(t *testing.T) {
 }
 
 func TestPrinterVerboseModeShowsFileStart(t *testing.T) {
-	events := []uploadfun.UploadEvent{
-		uploadfun.FileStartEvent{Endpoint: "ep1", File: "a.jpg", Attempt: 1},
+	events := []ramify.UploadEvent{
+		ramify.FileStartEvent{Endpoint: "ep1", File: "a.jpg", Attempt: 1},
 	}
 	stdout, _, _ := runPrinterWithEvents(modeVerbose, false, events)
 	if !strings.Contains(stdout, "starting upload") {
@@ -136,8 +136,8 @@ func TestPrinterVerboseModeShowsFileStart(t *testing.T) {
 }
 
 func TestPrinterDefaultModeOmitsFileStart(t *testing.T) {
-	events := []uploadfun.UploadEvent{
-		uploadfun.FileStartEvent{Endpoint: "ep1", File: "a.jpg", Attempt: 1},
+	events := []ramify.UploadEvent{
+		ramify.FileStartEvent{Endpoint: "ep1", File: "a.jpg", Attempt: 1},
 	}
 	stdout, _, _ := runPrinterWithEvents(modeDefault, false, events)
 	if stdout != "" {
@@ -160,9 +160,9 @@ func TestPrinterProgressThrottlesByPercentStep(t *testing.T) {
 	}
 
 	percents := []int64{5, 10, 15, 20, 25, 50, 75, 100}
-	var events []uploadfun.UploadEvent
+	var events []ramify.UploadEvent
 	for _, pct := range percents {
-		events = append(events, uploadfun.ProgressEvent{
+		events = append(events, ramify.ProgressEvent{
 			Endpoint: "ep1", File: "a.jpg", BytesSent: pct, TotalBytes: 100,
 		})
 	}
@@ -196,11 +196,11 @@ func TestPrinterProgressDebouncesByTime(t *testing.T) {
 	frozen := time.Unix(0, 0)
 	clock := func() time.Time { return frozen }
 
-	events := []uploadfun.UploadEvent{
-		uploadfun.ProgressEvent{Endpoint: "ep1", File: "a.jpg", BytesSent: 10, TotalBytes: 100},
-		uploadfun.ProgressEvent{Endpoint: "ep1", File: "a.jpg", BytesSent: 20, TotalBytes: 100},
-		uploadfun.ProgressEvent{Endpoint: "ep1", File: "a.jpg", BytesSent: 30, TotalBytes: 100},
-		uploadfun.ProgressEvent{Endpoint: "ep1", File: "a.jpg", BytesSent: 100, TotalBytes: 100},
+	events := []ramify.UploadEvent{
+		ramify.ProgressEvent{Endpoint: "ep1", File: "a.jpg", BytesSent: 10, TotalBytes: 100},
+		ramify.ProgressEvent{Endpoint: "ep1", File: "a.jpg", BytesSent: 20, TotalBytes: 100},
+		ramify.ProgressEvent{Endpoint: "ep1", File: "a.jpg", BytesSent: 30, TotalBytes: 100},
+		ramify.ProgressEvent{Endpoint: "ep1", File: "a.jpg", BytesSent: 100, TotalBytes: 100},
 	}
 
 	stdout, _, _ := runPrinterWithClock(modeVerbose, false, events, clock)
@@ -227,11 +227,11 @@ func TestPrinterProgressResetsOnFileStart(t *testing.T) {
 		return base.Add(time.Duration(tick) * 2 * time.Second)
 	}
 
-	events := []uploadfun.UploadEvent{
-		uploadfun.FileStartEvent{Endpoint: "ep1", File: "a.jpg", Attempt: 1},
-		uploadfun.ProgressEvent{Endpoint: "ep1", File: "a.jpg", BytesSent: 10, TotalBytes: 100},
-		uploadfun.FileStartEvent{Endpoint: "ep1", File: "a.jpg", Attempt: 2},
-		uploadfun.ProgressEvent{Endpoint: "ep1", File: "a.jpg", BytesSent: 10, TotalBytes: 100},
+	events := []ramify.UploadEvent{
+		ramify.FileStartEvent{Endpoint: "ep1", File: "a.jpg", Attempt: 1},
+		ramify.ProgressEvent{Endpoint: "ep1", File: "a.jpg", BytesSent: 10, TotalBytes: 100},
+		ramify.FileStartEvent{Endpoint: "ep1", File: "a.jpg", Attempt: 2},
+		ramify.ProgressEvent{Endpoint: "ep1", File: "a.jpg", BytesSent: 10, TotalBytes: 100},
 	}
 
 	stdout, _, _ := runPrinterWithClock(modeVerbose, false, events, clock)
@@ -279,8 +279,8 @@ func TestPrinterJSONOutput(t *testing.T) {
 }
 
 func TestPrinterDryRunSuccess(t *testing.T) {
-	events := []uploadfun.UploadEvent{
-		uploadfun.DryRunEvent{Endpoint: "ep1", Files: 2},
+	events := []ramify.UploadEvent{
+		ramify.DryRunEvent{Endpoint: "ep1", Files: 2},
 	}
 	stdout, stderr, failed := runPrinterWithEvents(modeDefault, false, events)
 	if failed {
@@ -295,8 +295,8 @@ func TestPrinterDryRunSuccess(t *testing.T) {
 }
 
 func TestPrinterDryRunFailure(t *testing.T) {
-	events := []uploadfun.UploadEvent{
-		uploadfun.DryRunEvent{Endpoint: "ep1", Err: errors.New("connect refused")},
+	events := []ramify.UploadEvent{
+		ramify.DryRunEvent{Endpoint: "ep1", Err: errors.New("connect refused")},
 	}
 	stdout, stderr, failed := runPrinterWithEvents(modeDefault, false, events)
 	if !failed {
@@ -311,8 +311,8 @@ func TestPrinterDryRunFailure(t *testing.T) {
 }
 
 func TestPrinterDryRunFailurePrintsEvenWhenQuiet(t *testing.T) {
-	events := []uploadfun.UploadEvent{
-		uploadfun.DryRunEvent{Endpoint: "ep1", Err: errors.New("connect refused")},
+	events := []ramify.UploadEvent{
+		ramify.DryRunEvent{Endpoint: "ep1", Err: errors.New("connect refused")},
 	}
 	_, stderr, failed := runPrinterWithEvents(modeQuiet, false, events)
 	if !failed {
@@ -324,8 +324,8 @@ func TestPrinterDryRunFailurePrintsEvenWhenQuiet(t *testing.T) {
 }
 
 func TestPrinterDryRunJSON(t *testing.T) {
-	events := []uploadfun.UploadEvent{
-		uploadfun.DryRunEvent{Endpoint: "ep1", Files: 3},
+	events := []ramify.UploadEvent{
+		ramify.DryRunEvent{Endpoint: "ep1", Files: 3},
 	}
 	stdout, _, _ := runPrinterWithEvents(modeDefault, true, events)
 

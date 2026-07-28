@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alexeyu/uploadfun/internal/testdocker"
+	"github.com/alexeyu/ramify/internal/testdocker"
 )
 
 // PureFTPDOptions configures a stilliard/pure-ftpd:hardened container.

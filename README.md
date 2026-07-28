@@ -1,7 +1,7 @@
-# uploadfun
+# ramify
 
-[![CI](https://github.com/alexeyu/uploadfun/actions/workflows/ci.yml/badge.svg)](https://github.com/alexeyu/uploadfun/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/alexeyu/uploadfun.svg)](https://pkg.go.dev/github.com/alexeyu/uploadfun)
+[![CI](https://github.com/alexeyu/ramify/actions/workflows/ci.yml/badge.svg)](https://github.com/alexeyu/ramify/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/alexeyu/ramify.svg)](https://pkg.go.dev/github.com/alexeyu/ramify)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A headless, config-driven uploader that fans one batch of files out to many
@@ -14,7 +14,7 @@ every endpoint in parallel, verifies each transfer, retries transient
 failures, and exits non-zero if anything failed so a wrapping script can react.
 
 ```console
-$ uploadfun ./batch --config stocks.yml
+$ ramify ./batch --config stocks.yml
 [shutterstock] photo1.jpg: uploaded (verified: size) in 1.21s
 [dreamstime] photo1.jpg: uploaded (verified: size) in 0.98s
 [shutterstock] photo2.jpg: uploaded (verified: size) in 1.15s
@@ -51,20 +51,20 @@ $ uploadfun ./batch --config stocks.yml
 ### Homebrew (macOS / Linux)
 
 ```console
-brew install alexeyu/tap/uploadfun
+brew install alexeyu/tap/ramify
 ```
 
 ### go install
 
 ```console
-go install github.com/alexeyu/uploadfun/cmd/uploadfun@latest
+go install github.com/alexeyu/ramify/cmd/ramify@latest
 ```
 
 ### Prebuilt binaries
 
 Download the archive for your OS/architecture from the
-[latest release](https://github.com/alexeyu/uploadfun/releases/latest),
-unpack it, and put `uploadfun` on your `PATH`. Linux, macOS, and Windows on
+[latest release](https://github.com/alexeyu/ramify/releases/latest),
+unpack it, and put `ramify` on your `PATH`. Linux, macOS, and Windows on
 amd64 and arm64 are built for every release; each archive is listed in
 `checksums.txt`.
 
@@ -78,7 +78,7 @@ amd64 and arm64 are built for every release; each archive is listed in
 
    ```console
    $ export SHUTTERSTOCK_FTP_PASSWORD=...
-   $ uploadfun ./batch --config stocks.yml --dry-run
+   $ ramify ./batch --config stocks.yml --dry-run
    [shutterstock] dry-run ok: reachable and writable, would upload 12 files
    [dreamstime] dry-run ok: reachable and writable, would upload 12 files
    ```
@@ -86,7 +86,7 @@ amd64 and arm64 are built for every release; each archive is listed in
 3. Upload for real:
 
    ```console
-   $ uploadfun ./batch photo-extra.jpg --config stocks.yml
+   $ ramify ./batch photo-extra.jpg --config stocks.yml
    ```
 
 Positional arguments may be files or directories, mixed freely. Directories
@@ -161,13 +161,13 @@ config loads. A referenced variable that is unset is a load-time error, so a
 typo surfaces immediately instead of as a confusing auth failure mid-run.
 
 Literal secrets are allowed but discouraged. Because a config file can hold
-plaintext credentials, `uploadfun` prints a warning if the file is readable by
+plaintext credentials, `ramify` prints a warning if the file is readable by
 group or others; `chmod 600 stocks.yml` and keep it out of version control.
 
 ## Usage
 
 ```
-uploadfun <path>... --config <file> [flags]
+ramify <path>... --config <file> [flags]
 ```
 
 | Flag | Effect |
@@ -203,7 +203,7 @@ object per line, keeping the same stdout/stderr split. Each line carries a
 `endpoint_unreachable`, `endpoint_given_up`, `endpoint_done`, `dry_run`):
 
 ```console
-$ uploadfun ./batch --config stocks.yml --json
+$ ramify ./batch --config stocks.yml --json
 {"type":"file_success","endpoint":"shutterstock","file":"batch/photo1.jpg","verifyMethod":"size","durationSec":1.21}
 {"type":"endpoint_done","endpoint":"shutterstock","succeeded":1,"failed":0,"durationSec":1.34}
 ```
@@ -241,7 +241,7 @@ $ uploadfun ./batch --config stocks.yml --json
 
 ## Use as a Go library
 
-The CLI is a thin wrapper over the `uploadfun` package. `Upload` returns a
+The CLI is a thin wrapper over the `ramify` package. `Upload` returns a
 channel of typed events you range over:
 
 ```go
@@ -251,33 +251,33 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/alexeyu/uploadfun"
+	"github.com/alexeyu/ramify"
 )
 
 func main() {
-	endpoints, err := uploadfun.LoadConfig("stocks.yml")
+	endpoints, err := ramify.LoadConfig("stocks.yml")
 	if err != nil {
 		panic(err)
 	}
 
 	files := []string{"photo1.jpg", "photo2.jpg"}
-	events := uploadfun.Upload(context.Background(), files, endpoints, uploadfun.Options{})
+	events := ramify.Upload(context.Background(), files, endpoints, ramify.Options{})
 
 	// You MUST keep receiving until the channel closes: workers send
 	// unbuffered, so bailing out early would deadlock them.
 	for ev := range events {
 		switch e := ev.(type) {
-		case uploadfun.FileSuccessEvent:
+		case ramify.FileSuccessEvent:
 			fmt.Printf("%s -> %s ok\n", e.File, e.Endpoint)
-		case uploadfun.FileErrorEvent:
+		case ramify.FileErrorEvent:
 			fmt.Printf("%s -> %s failed: %s\n", e.File, e.Endpoint, e.Reason)
 		}
 	}
 }
 ```
 
-You can also build `[]uploadfun.Endpoint` yourself instead of loading YAML. See
-the [package reference](https://pkg.go.dev/github.com/alexeyu/uploadfun) for the
+You can also build `[]ramify.Endpoint` yourself instead of loading YAML. See
+the [package reference](https://pkg.go.dev/github.com/alexeyu/ramify) for the
 full event vocabulary and `Options`.
 
 ## Building from source
@@ -286,7 +286,7 @@ Requires Go (see `go.mod` for the version). A `Makefile` wraps the common
 tasks:
 
 ```console
-make build              # build ./uploadfun with the version stamped in
+make build              # build ./ramify with the version stamped in
 make test               # unit tests, race detector on
 make test-integration   # integration tests against real servers in Docker
 make lint               # golangci-lint

@@ -168,7 +168,7 @@ func TestParseArgsVersion(t *testing.T) {
 	if code != exitOK {
 		t.Errorf("expected exitOK for --version, got %d", code)
 	}
-	if !strings.Contains(stdout.String(), "uploadfun") {
+	if !strings.Contains(stdout.String(), "ramify") {
 		t.Errorf("expected version string on stdout, got %q", stdout.String())
 	}
 }

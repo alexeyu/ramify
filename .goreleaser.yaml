@@ -3,16 +3,16 @@
 # `goreleaser release --snapshot --clean`.
 version: 2
 
-project_name: uploadfun
+project_name: ramify
 
 before:
   hooks:
     - go mod tidy
 
 builds:
-  - id: uploadfun
-    main: ./cmd/uploadfun
-    binary: uploadfun
+  - id: ramify
+    main: ./cmd/ramify
+    binary: ramify
     env:
       - CGO_ENABLED=0
     flags:
@@ -59,22 +59,22 @@ changelog:
       - Merge branch
 
 # Publishes a cask to github.com/alexeyu/homebrew-tap so users can
-# `brew install alexeyu/tap/uploadfun`. Needs a HOMEBREW_TAP_GITHUB_TOKEN
+# `brew install alexeyu/tap/ramify`. Needs a HOMEBREW_TAP_GITHUB_TOKEN
 # secret with write access to that repo (see README "Releasing"). If the
 # token is absent the release still succeeds - only the cask push is
 # skipped.
 homebrew_casks:
-  - name: uploadfun
+  - name: ramify
     repository:
       owner: alexeyu
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
-    homepage: "https://github.com/alexeyu/uploadfun"
+    homepage: "https://github.com/alexeyu/ramify"
     description: "Concurrent fan-out file uploader for FTP/FTPS/SFTP endpoints"
     license: MIT
     skip_upload: auto
     binaries:
-      - uploadfun
+      - ramify
     commit_author:
       name: goreleaser-bot
       email: goreleaser@users.noreply.github.com
@@ -84,7 +84,7 @@ homebrew_casks:
       post:
         install: |
           if OS.mac?
-            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/uploadfun"]
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/ramify"]
           end
 
 release:

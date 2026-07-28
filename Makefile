@@ -1,10 +1,10 @@
-BINARY := uploadfun
+BINARY := ramify
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
 .PHONY: build test test-integration lint fmt vet run clean hooks
 
 build:
-	go build -ldflags "-X main.version=$(VERSION)" -o $(BINARY) ./cmd/uploadfun
+	go build -ldflags "-X main.version=$(VERSION)" -o $(BINARY) ./cmd/ramify
 
 test:
 	go test ./... -race

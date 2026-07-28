@@ -1,4 +1,4 @@
-// Command uploadfun is the CLI entry point for the uploadfun library.
+// Command ramify is the CLI entry point for the ramify library.
 package main
 
 import (
@@ -15,7 +15,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/alexeyu/uploadfun"
+	"github.com/alexeyu/ramify"
 )
 
 const (
@@ -90,7 +90,7 @@ type cliOptions struct {
 // --version, and any usage error, so run's caller doesn't need to
 // distinguish "asked for help" from "got it wrong" - both just stop.
 func parseArgs(args []string, stdout, stderr io.Writer) (*cliOptions, int) {
-	fs := flag.NewFlagSet("uploadfun", flag.ContinueOnError)
+	fs := flag.NewFlagSet("ramify", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	opts := &cliOptions{}
 	fs.StringVar(&opts.configPath, "config", "", "path to YAML config file (required)")
@@ -118,24 +118,24 @@ func parseArgs(args []string, stdout, stderr io.Writer) (*cliOptions, int) {
 	}
 
 	if opts.version {
-		_, _ = fmt.Fprintln(stdout, "uploadfun", resolveVersion())
+		_, _ = fmt.Fprintln(stdout, "ramify", resolveVersion())
 		return nil, exitOK
 	}
 
 	if opts.quiet && opts.verbose {
-		_, _ = fmt.Fprintln(stderr, "uploadfun: --quiet and --verbose are mutually exclusive")
+		_, _ = fmt.Fprintln(stderr, "ramify: --quiet and --verbose are mutually exclusive")
 		fs.Usage()
 		return nil, exitUsageError
 	}
 	if opts.configPath == "" {
-		_, _ = fmt.Fprintln(stderr, "uploadfun: --config is required")
+		_, _ = fmt.Fprintln(stderr, "ramify: --config is required")
 		fs.Usage()
 		return nil, exitUsageError
 	}
 
 	opts.paths = paths
 	if len(opts.paths) == 0 {
-		_, _ = fmt.Fprintln(stderr, "uploadfun: at least one file or directory argument is required")
+		_, _ = fmt.Fprintln(stderr, "ramify: at least one file or directory argument is required")
 		fs.Usage()
 		return nil, exitUsageError
 	}
@@ -246,7 +246,7 @@ func warnIfConfigReadable(path string, stderr io.Writer) {
 	}
 	if info.Mode().Perm()&0o044 != 0 {
 		_, _ = fmt.Fprintf(stderr,
-			"uploadfun: warning: %s is readable by group/other (mode %s); "+
+			"ramify: warning: %s is readable by group/other (mode %s); "+
 				"it may contain plaintext credentials, consider chmod 600\n",
 			path, info.Mode().Perm())
 	}
@@ -260,21 +260,21 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	files, err := expandPaths(opts.paths)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "uploadfun:", err)
+		_, _ = fmt.Fprintln(stderr, "ramify:", err)
 		return exitUsageError
 	}
 
 	warnIfConfigReadable(opts.configPath, stderr)
 
-	endpoints, err := uploadfun.LoadConfig(opts.configPath)
+	endpoints, err := ramify.LoadConfig(opts.configPath)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "uploadfun: config error:")
+		_, _ = fmt.Fprintln(stderr, "ramify: config error:")
 		_, _ = fmt.Fprintln(stderr, err)
 		return exitConfigError
 	}
 
 	p := newPrinter(stdout, stderr, outputModeFor(opts.quiet, opts.verbose), opts.json)
-	events := uploadfun.Upload(ctx, files, endpoints, uploadfun.Options{
+	events := ramify.Upload(ctx, files, endpoints, ramify.Options{
 		DryRun: opts.dryRun, NoVerify: opts.noVerify,
 	})
 	if processEvents(events, p) {

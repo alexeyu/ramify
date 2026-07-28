@@ -6,7 +6,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/alexeyu/uploadfun"
+	"github.com/alexeyu/ramify"
 )
 
 // progressPercentStep is the finest resolution verbose progress lines are
@@ -61,15 +61,15 @@ func newPrinter(stdout, stderr io.Writer, mode outputMode, jsonOutput bool) *pri
 	}
 }
 
-func processEvents(events <-chan uploadfun.UploadEvent, p *printer) (failed bool) {
+func processEvents(events <-chan ramify.UploadEvent, p *printer) (failed bool) {
 	for ev := range events {
 		p.handle(ev)
 		switch e := ev.(type) {
-		case uploadfun.EndpointDoneEvent:
+		case ramify.EndpointDoneEvent:
 			if e.Failed > 0 {
 				failed = true
 			}
-		case uploadfun.DryRunEvent:
+		case ramify.DryRunEvent:
 			if e.Err != nil {
 				failed = true
 			}
@@ -78,19 +78,19 @@ func processEvents(events <-chan uploadfun.UploadEvent, p *printer) (failed bool
 	return failed
 }
 
-func (p *printer) handle(ev uploadfun.UploadEvent) {
+func (p *printer) handle(ev ramify.UploadEvent) {
 	switch e := ev.(type) {
-	case uploadfun.FileStartEvent:
+	case ramify.FileStartEvent:
 		if p.mode == modeVerbose {
 			p.progress[progressKey(e.Endpoint, e.File)] = &progressState{lastPercent: -1}
 			msg := fmt.Sprintf("[%s] %s: starting upload", e.Endpoint, e.File)
 			p.write(p.stdout, e, msg)
 		}
-	case uploadfun.ProgressEvent:
+	case ramify.ProgressEvent:
 		if p.mode == modeVerbose {
 			p.handleProgress(e)
 		}
-	case uploadfun.FileSuccessEvent:
+	case ramify.FileSuccessEvent:
 		delete(p.progress, progressKey(e.Endpoint, e.File))
 		msg := fmt.Sprintf("[%s] %s: uploaded", e.Endpoint, e.File)
 		if e.VerifyMethod != "" {
@@ -98,26 +98,26 @@ func (p *printer) handle(ev uploadfun.UploadEvent) {
 		}
 		msg += fmt.Sprintf(" in %s", formatSeconds(e.Elapsed))
 		p.writeUnlessQuiet(e, msg)
-	case uploadfun.FileErrorEvent:
+	case ramify.FileErrorEvent:
 		msg := fmt.Sprintf("[%s] %s: attempt %d failed: %s", e.Endpoint, e.File, e.Attempt, e.Reason)
 		p.write(p.stderr, e, msg)
-	case uploadfun.EndpointUnreachableEvent:
+	case ramify.EndpointUnreachableEvent:
 		msg := fmt.Sprintf(
 			"[%s] endpoint unreachable after %d consecutive connect failures: skipping %d remaining file(s)",
 			e.Endpoint, e.ConsecutiveFailures, len(e.SkippedFiles),
 		)
 		p.write(p.stderr, e, msg)
-	case uploadfun.EndpointGivenUpEvent:
+	case ramify.EndpointGivenUpEvent:
 		msg := fmt.Sprintf(
 			"[%s] giving up after unrecoverable error (%s): skipping %d remaining file(s)",
 			e.Endpoint, e.Reason, len(e.SkippedFiles),
 		)
 		p.write(p.stderr, e, msg)
-	case uploadfun.EndpointDoneEvent:
+	case ramify.EndpointDoneEvent:
 		msg := fmt.Sprintf("[%s] done: %d succeeded, %d failed in %s",
 			e.Endpoint, e.Succeeded, e.Failed, formatSeconds(e.Elapsed))
 		p.writeUnlessQuiet(e, msg)
-	case uploadfun.DryRunEvent:
+	case ramify.DryRunEvent:
 		if e.Err != nil {
 			p.write(p.stderr, e, fmt.Sprintf("[%s] dry-run failed: %s", e.Endpoint, e.Err))
 			return
@@ -133,7 +133,7 @@ func (p *printer) handle(ev uploadfun.UploadEvent) {
 
 // formatSeconds renders an event's timing as seconds with two decimals -
 // friendlier than raw milliseconds for a per-file or per-endpoint time.
-func formatSeconds(d uploadfun.Duration) string {
+func formatSeconds(d ramify.Duration) string {
 	return fmt.Sprintf("%.2fs", time.Duration(d).Seconds())
 }
 
@@ -147,7 +147,7 @@ func progressKey(endpoint, file string) string {
 // progressPercentStep points and progressMinInterval, so a large/slow
 // transfer gets periodic updates without a small/fast one flooding the
 // output with a line per internal read-buffer chunk.
-func (p *printer) handleProgress(e uploadfun.ProgressEvent) {
+func (p *printer) handleProgress(e ramify.ProgressEvent) {
 	key := progressKey(e.Endpoint, e.File)
 	st, ok := p.progress[key]
 	if !ok {
@@ -182,13 +182,13 @@ func (p *printer) handleProgress(e uploadfun.ProgressEvent) {
 	p.write(p.stdout, e, msg)
 }
 
-func (p *printer) writeUnlessQuiet(ev uploadfun.UploadEvent, msg string) {
+func (p *printer) writeUnlessQuiet(ev ramify.UploadEvent, msg string) {
 	if p.mode != modeQuiet {
 		p.write(p.stdout, ev, msg)
 	}
 }
 
-func (p *printer) write(w io.Writer, ev uploadfun.UploadEvent, text string) {
+func (p *printer) write(w io.Writer, ev ramify.UploadEvent, text string) {
 	if p.json {
 		_ = json.NewEncoder(w).Encode(jsonPayload(ev))
 		return
@@ -199,30 +199,30 @@ func (p *printer) write(w io.Writer, ev uploadfun.UploadEvent, text string) {
 // eventTypeName returns the "type" discriminator jsonPayload injects,
 // so JSON consumers can tell events apart without relying on which
 // fields happen to be present.
-func eventTypeName(ev uploadfun.UploadEvent) string {
+func eventTypeName(ev ramify.UploadEvent) string {
 	switch ev.(type) {
-	case uploadfun.FileStartEvent:
+	case ramify.FileStartEvent:
 		return "file_start"
-	case uploadfun.ProgressEvent:
+	case ramify.ProgressEvent:
 		return "progress"
-	case uploadfun.FileSuccessEvent:
+	case ramify.FileSuccessEvent:
 		return "file_success"
-	case uploadfun.FileErrorEvent:
+	case ramify.FileErrorEvent:
 		return "file_error"
-	case uploadfun.EndpointUnreachableEvent:
+	case ramify.EndpointUnreachableEvent:
 		return "endpoint_unreachable"
-	case uploadfun.EndpointGivenUpEvent:
+	case ramify.EndpointGivenUpEvent:
 		return "endpoint_given_up"
-	case uploadfun.EndpointDoneEvent:
+	case ramify.EndpointDoneEvent:
 		return "endpoint_done"
-	case uploadfun.DryRunEvent:
+	case ramify.DryRunEvent:
 		return "dry_run"
 	default:
 		return ""
 	}
 }
 
-func jsonPayload(ev uploadfun.UploadEvent) any {
+func jsonPayload(ev ramify.UploadEvent) any {
 	typ := eventTypeName(ev)
 	if typ == "" {
 		return nil
@@ -236,7 +236,7 @@ func jsonPayload(ev uploadfun.UploadEvent) any {
 		return nil
 	}
 	payload["type"] = typ
-	if e, ok := ev.(uploadfun.DryRunEvent); ok && e.Err != nil {
+	if e, ok := ev.(ramify.DryRunEvent); ok && e.Err != nil {
 		payload["error"] = e.Err.Error()
 	}
 	return payload
