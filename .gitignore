@@ -6,4 +6,5 @@ coverage.out
 # local planning notes and agent definitions - not part of the published repo
 *.md
 !README.md
+!RELEASING.md
 .claude/

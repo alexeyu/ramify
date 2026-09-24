@@ -265,7 +265,3 @@ Maintainers: see [RELEASING.md](RELEASING.md).
 
 Pre-1.0. The config schema and the Go library API may change between minor
 versions; `v1.0.0` will freeze both.
-
-## License
-
-[MIT](LICENSE).
