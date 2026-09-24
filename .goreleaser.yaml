@@ -60,7 +60,7 @@ changelog:
 
 # Publishes a cask to github.com/alexeyu/homebrew-tap so users can
 # `brew install alexeyu/tap/ramify`. Needs a HOMEBREW_TAP_GITHUB_TOKEN
-# secret with write access to that repo (see README "Releasing"). If the
+# secret with write access to that repo (see RELEASING.md). If the
 # token is absent the release still succeeds - only the cask push is
 # skipped.
 homebrew_casks:
