@@ -165,8 +165,9 @@ type EndpointUnreachableEvent struct {
 func (EndpointUnreachableEvent) uploadEvent() {}
 
 // EndpointGivenUpEvent reports that one endpoint's worker abandoned the
-// rest of the batch after an unrecoverable transfer error, such as an
-// SFTP permission-denied response. One event covers every skipped file.
+// rest of the batch after an unrecoverable error, such as rejected
+// credentials or an SFTP permission-denied response. One event covers
+// every skipped file.
 type EndpointGivenUpEvent struct {
 	Endpoint     string   `json:"endpoint"`
 	Reason       string   `json:"reason"`

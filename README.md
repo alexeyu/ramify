@@ -6,8 +6,8 @@
 
 ramify uploads a batch of files to many FTP, FTPS, and SFTP endpoints in
 parallel, verifies each transfer, retries failures, and exits non-zero if
-anything failed. Run it from cron, CI, or a folder-watcher: one static binary,
-one YAML file.
+anything failed. Run it from cron, CI, or a folder-watcher: a static binary +
+a YAML file.
 
 ```console
 $ ramify ./batch --config stocks.yml
@@ -60,7 +60,7 @@ and Windows builds for amd64 and arm64, listed in `checksums.txt`.
 2. Preflight it before you trust it to a cron job:
 
    ```console
-   $ export SHUTTERSTOCK_FTP_PASSWORD=...
+   $ export SHUTTERSTOCK_FTP_PASSWORD=... DREAMSTIME_FTP_PASSWORD=...
    $ ramify ./batch --config stocks.yml --dry-run
    [shutterstock] dry-run ok: reachable and writable, would upload 12 files
    [dreamstime] dry-run ok: reachable and writable, would upload 12 files
@@ -71,6 +71,9 @@ and Windows builds for amd64 and arm64, listed in `checksums.txt`.
    ```console
    $ ramify ./batch photo-extra.jpg --config stocks.yml
    ```
+
+Some stock agencies won't review your files until you submit them on the
+agency's website. ramify handles the upload; you do that step yourself.
 
 Positional arguments may be files or directories, mixed. Directories expand
 **non-recursively**: ramify takes every regular file and skips subdirectories
@@ -90,18 +93,18 @@ endpoints:
     username: myuser
     password: ${SHUTTERSTOCK_FTP_PASSWORD}
 
-  - name: dreamstime
+  - name: dreamstime            # untested: try --dry-run first
+    protocol: ftp
+    host: upload.dreamstime.com
+    username: "1234567"         # your numeric user ID, not your login name
+    password: ${DREAMSTIME_FTP_PASSWORD}
+
+  - name: my-server
     protocol: sftp
-    host: sftp.dreamstime.com
+    host: sftp.example.com
+    port: 2222
     username: myuser
     private_key: ~/.ssh/id_ed25519
-
-  - name: legacy-agency
-    protocol: ftp
-    host: ftp.legacy-agency.example
-    port: 2121
-    username: myuser
-    password: hunter2           # literal secrets work too
     overwrite: direct
     attempts: 5                 # overrides the global default below
 
@@ -199,7 +202,9 @@ $ ramify ./batch --config stocks.yml --json
   in sequence over one connection, which amortizes the login and stays inside
   server connection limits.
 - **Retries.** Each retry reconnects from scratch and re-runs verification, so
-  a size mismatch triggers a retry the same way a failed upload does.
+  a size mismatch triggers a retry the same way a failed upload does. If
+  the server rejects your login, ramify skips the rest of that endpoint's files
+  without retrying, because repeated bad logins can lock your account.
 - **Verification.** ramify compares the remote size (`SIZE` / `Stat`) against
   the local file to catch truncation on all three protocols. SFTP has no
   standard hash command, so hash verification waits for a later release.
@@ -263,5 +268,5 @@ Maintainers: see [RELEASING.md](RELEASING.md).
 
 ## Stability
 
-Pre-1.0. The config schema and the Go library API may change between minor
-versions; `v1.0.0` will freeze both.
+Pre-1.0: the config schema and the Go library API may change between minor
+versions. `v1.0.0` will freeze both.

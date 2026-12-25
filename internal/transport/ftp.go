@@ -137,6 +137,9 @@ func ftpDialAndLogin(addr string, cfg dialConfig, d *ftpDialer) (*ftp.ServerConn
 	}
 	if err := conn.Login(cfg.Username, cfg.Password); err != nil {
 		_ = conn.Quit()
+		if isAuthRejected(err) {
+			return nil, fmt.Errorf("login: %w: %w", ErrAuth, err)
+		}
 		return nil, fmt.Errorf("login: %w", err)
 	}
 	return conn, nil
@@ -205,6 +208,16 @@ func (c *FTPClient) Size(remoteName string) (int64, error) {
 // verification to size.
 func (c *FTPClient) Verify(localPath, remoteName string) (method string, err error) {
 	return verifyBySize(localPath, remoteName, c.Size)
+}
+
+// isAuthRejected reports whether the server refused the credentials (530
+// or 430). It excludes 421 "too many connections", which a retry can clear.
+func isAuthRejected(err error) bool {
+	var tpErr *textproto.Error
+	if errors.As(err, &tpErr) {
+		return tpErr.Code == ftp.StatusNotLoggedIn || tpErr.Code == ftp.StatusInvalidCredentials
+	}
+	return false
 }
 
 // isNotExist reports whether err is an FTP "file unavailable" response

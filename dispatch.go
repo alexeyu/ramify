@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/alexeyu/ramify/internal/transport"
 )
 
 // uploader is the per-protocol transport an endpoint worker drives. The
@@ -75,9 +77,9 @@ type endpointWorker struct {
 	// success. It persists across files, so a dead server never earns a
 	// fresh Attempts budget with each new file.
 	consecutiveConnectFailures int
-	// permanentErr, once set, marks a transfer error isPermanentErr
-	// classified as unrecoverable. The worker then drops the rest of the
-	// batch, since the same error would recur on every file.
+	// permanentErr holds a rejected login or an isPermanentErr transfer
+	// error. Once it's set, the worker skips the rest of the batch, which
+	// would hit the same error.
 	permanentErr error
 }
 
@@ -157,7 +159,7 @@ func (w *endpointWorker) uploadFile(file string) bool {
 
 		if !w.connected {
 			switch w.connect(file, attempt) {
-			case connectCanceled:
+			case connectCanceled, connectRejected:
 				return false
 			case connectFailed:
 				if w.circuitOpen() {
@@ -210,12 +212,14 @@ type connectResult int
 const (
 	connectOK connectResult = iota
 	connectFailed
+	connectRejected
 	connectCanceled
 )
 
 // connect opens the reused connection, bounding the whole connect+login
 // sequence with ConnectTimeout. A failure that comes down to ctx
-// cancellation reports connectCanceled and sends no event.
+// cancellation reports connectCanceled and sends no event. Rejected
+// credentials set permanentErr and report connectRejected.
 func (w *endpointWorker) connect(file string, attempt int) connectResult {
 	connectCtx, cancel := context.WithTimeout(w.ctx, w.ep.ConnectTimeout)
 	err := w.up.Connect(connectCtx, w.ep)
@@ -228,6 +232,10 @@ func (w *endpointWorker) connect(file string, attempt int) connectResult {
 		w.events <- FileErrorEvent{
 			Endpoint: w.ep.Name, File: file, Attempt: attempt,
 			Reason: "connect: " + err.Error(), Err: err,
+		}
+		if errors.Is(err, transport.ErrAuth) {
+			w.permanentErr = err
+			return connectRejected
 		}
 		return connectFailed
 	}

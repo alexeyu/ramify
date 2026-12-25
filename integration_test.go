@@ -15,6 +15,7 @@ package ramify
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/alexeyu/ramify/internal/testdocker"
 	"github.com/alexeyu/ramify/internal/testservers"
+	"github.com/alexeyu/ramify/internal/transport"
 )
 
 const (
@@ -179,6 +181,29 @@ func rootSFTPEndpoint() Endpoint {
 		ConnectTimeout:                10 * time.Second,
 		StallTimeout:                  30 * time.Second,
 		MaxConsecutiveConnectFailures: 3,
+	}
+}
+
+// TestIntegrationRejectedLoginIsTriedOnce sends a wrong password to real
+// FTPS and SFTP servers and expects one attempt, reported as ErrAuth.
+func TestIntegrationRejectedLoginIsTriedOnce(t *testing.T) {
+	ftps, err := LoadConfig(rootFTPSConfig(t, "true"))
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	for _, ep := range []Endpoint{ftps[0], rootSFTPEndpoint()} {
+		t.Run(string(ep.Protocol), func(t *testing.T) {
+			ep.Password = "wrong-password"
+			events := uploadOneFile(t, []Endpoint{ep})
+			if counts := countByType(events); counts["error"] != 1 || counts["success"] != 0 {
+				t.Fatalf("expected exactly 1 failed login, got %+v", events)
+			}
+			for _, e := range events {
+				if fe, ok := e.(FileErrorEvent); ok && !errors.Is(fe.Err, transport.ErrAuth) {
+					t.Errorf("expected ErrAuth, got %v", fe.Err)
+				}
+			}
+		})
 	}
 }
 

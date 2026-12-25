@@ -3,11 +3,14 @@ package ramify
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/alexeyu/ramify/internal/transport"
 )
 
 // fakeUploader is the in-memory uploader these tests drive the fan-out
@@ -17,6 +20,8 @@ type fakeUploader struct {
 
 	failConnectN int
 	connectCalls int
+	// connectErr replaces the default error for the calls failConnectN covers.
+	connectErr error
 
 	failUploadN int
 	uploadCalls int
@@ -48,6 +53,9 @@ func (f *fakeUploader) Connect(ctx context.Context, ep Endpoint) error {
 	defer f.mu.Unlock()
 	f.connectCalls++
 	if f.connectCalls <= f.failConnectN {
+		if f.connectErr != nil {
+			return f.connectErr
+		}
 		return errors.New("simulated connect failure")
 	}
 	return nil
@@ -525,6 +533,32 @@ func TestDispatchPermanentErrorAbandonsBatchWithoutRetry(t *testing.T) {
 	}
 	if done.Succeeded != 0 || done.Failed != len(files) {
 		t.Errorf("expected EndpointDoneEvent{Succeeded:0,Failed:%d}, got %+v", len(files), done)
+	}
+}
+
+func TestDispatchRejectedLoginIsTriedOnce(t *testing.T) {
+	for _, files := range [][]string{{"a.jpg"}, {"a.jpg", "b.jpg", "c.jpg"}} {
+		f := &fakeUploader{
+			failConnectN: 999, connectErr: fmt.Errorf("login: %w", transport.ErrAuth),
+		}
+		withFakeUploader(t, f)
+
+		events := collectEvents(Upload(
+			context.Background(), files, []Endpoint{testEndpoint("ep1")}, Options{},
+		))
+
+		if f.connectCalls != 1 {
+			t.Errorf("%d files: expected exactly 1 login, got %d", len(files), f.connectCalls)
+		}
+		counts := countByType(events)
+		wantGivenUp := min(len(files)-1, 1) // a single file leaves nothing to skip
+		if counts["error"] != 1 || counts["given_up"] != wantGivenUp || counts["unreachable"] != 0 {
+			t.Errorf("%d files: unexpected events %+v", len(files), counts)
+		}
+		done, ok := events[len(events)-1].(EndpointDoneEvent)
+		if !ok || done.Succeeded != 0 || done.Failed != len(files) {
+			t.Errorf("expected all %d files failed, got %+v", len(files), events[len(events)-1])
+		}
 	}
 }
 

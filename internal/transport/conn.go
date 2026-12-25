@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -8,6 +9,10 @@ import (
 	"sync/atomic"
 	"time"
 )
+
+// ErrAuth means the server rejected the credentials. Don't retry it:
+// repeated bad logins can lock the account.
+var ErrAuth = errors.New("authentication rejected")
 
 // verifyBySize confirms remoteName matches localPath's size. Both
 // FTP/FTPS and SFTP fall back to this check for want of a portable

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -96,6 +97,9 @@ func openSFTP(conn net.Conn, addr string, cfg *ssh.ClientConfig) (*SFTPClient, e
 	sshConn, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
 	if err != nil {
 		_ = conn.Close()
+		if isSSHAuthRejected(err) {
+			return nil, fmt.Errorf("ssh handshake: %w: %w", ErrAuth, err)
+		}
 		return nil, fmt.Errorf("ssh handshake: %w", err)
 	}
 
@@ -109,6 +113,12 @@ func openSFTP(conn net.Conn, addr string, cfg *ssh.ClientConfig) (*SFTPClient, e
 		return nil, fmt.Errorf("open sftp session: %w", err)
 	}
 	return &SFTPClient{sshConn: client, sftp: sftpClient}, nil
+}
+
+// isSSHAuthRejected matches error text: x/crypto/ssh has no typed error for
+// this. TestIntegrationRejectedLoginIsTriedOnce fails if the text changes.
+func isSSHAuthRejected(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "ssh: unable to authenticate")
 }
 
 func sftpAuthMethods(opts SFTPDialOptions) ([]ssh.AuthMethod, error) {

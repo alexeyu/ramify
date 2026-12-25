@@ -32,6 +32,27 @@ func TestIsNotExist(t *testing.T) {
 	}
 }
 
+func TestIsAuthRejected(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"530 not logged in", &textproto.Error{Code: 530, Msg: "Login incorrect"}, true},
+		{"430 invalid credentials", &textproto.Error{Code: 430, Msg: "Invalid"}, true},
+		{"421 too many connections", &textproto.Error{Code: 421, Msg: "Try later"}, false},
+		{"non-ftp error", errors.New("boom"), false},
+		{"nil", nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := isAuthRejected(tt.err); got != tt.want {
+				t.Errorf("isAuthRejected(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}
+
 // fakeFTPServer is a single-connection FTP server covering as much of the
 // login and PASV/STOR sequence as a real client library needs to drive a
 // data-connection upload.
